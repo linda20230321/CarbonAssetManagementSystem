@@ -1,4 +1,5 @@
 # app.py
+import os
 from flask import Flask, render_template, session, redirect, url_for
 from flask_cors import CORS
 from models.database import init_db
@@ -8,6 +9,8 @@ from routes.user_routes import user_bp
 from routes.reduction_routes import reduction_bp
 from routes.transport_chain_routes import transport_chain_bp
 from routes.carbon_finance_routes import carbon_finance_bp  # 新增碳金融蓝图
+from routes.accounting_routes import accounting_bp
+from models.accounting_model import init_accounting
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-change-in-production'
@@ -15,6 +18,7 @@ CORS(app)
 
 # 初始化数据库
 init_db()
+init_accounting()  # 统一核算服务数据表与算例演示数据
 
 # 注册蓝图
 app.register_blueprint(api_bp, url_prefix='/api')
@@ -23,6 +27,7 @@ app.register_blueprint(user_bp)
 app.register_blueprint(reduction_bp)
 app.register_blueprint(transport_chain_bp)
 app.register_blueprint(carbon_finance_bp)  # 注册碳金融蓝图
+app.register_blueprint(accounting_bp)
 
 
 def login_required(func):
@@ -92,5 +97,7 @@ def settings():
 
 
 if __name__ == '__main__':
-    print("🚀 服务器启动: http://localhost:5000")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    port = int(os.environ.get('PORT', 5000))
+    print(f"🚀 服务器启动: http://0.0.0.0:{port}")
+    app.run(debug=os.environ.get('FLASK_DEBUG', '0') == '1',
+            host='0.0.0.0', port=port)

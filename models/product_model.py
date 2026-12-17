@@ -204,8 +204,8 @@ class ProductFootprintDAO:
         with get_db() as conn:
             cursor = conn.cursor()
             cursor.execute('''
-                INSERT INTO product_footprints 
-                (product_id, product_name, category_name, quantity, 
+                INSERT INTO product_footprint_calculations
+                (product_id, product_name, category_name, quantity,
                  total_emission, stages_json, details_json)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             ''', (data.get('product_id'), data.get('product_name', ''),
@@ -223,7 +223,7 @@ class ProductFootprintDAO:
             cursor.execute('''
                 SELECT id, product_id, product_name, category_name, quantity,
                        total_emission, stages_json, details_json, calculated_at
-                FROM product_footprints
+                FROM product_footprint_calculations
                 WHERE product_id = ?
                 ORDER BY calculated_at DESC
                 LIMIT ?
@@ -241,3 +241,11 @@ class ProductFootprintDAO:
                     item['details_json'] = []
                 result.append(item)
             return result
+
+    @staticmethod
+    def delete(footprint_id):
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('DELETE FROM product_footprint_calculations WHERE id = ?', (footprint_id,))
+            conn.commit()
+            return cursor.rowcount > 0

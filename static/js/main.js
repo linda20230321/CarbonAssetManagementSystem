@@ -9,7 +9,8 @@ var menuData = [
             { name: '排放因子配置', url: '/emission_factor' },
             { name: '运营组织碳核算', url: '/organization' },
             { name: '运输链碳核算', url: '/transport_chain' },
-            { name: '产品碳足迹核算', url: '/product_footprint' }
+            { name: '产品碳足迹核算', url: '/product_footprint' },
+            { name: '统一核算服务', url: '/accounting?view=rules' }
         ]
     },
     {
@@ -24,13 +25,28 @@ var menuData = [
     {
         name: '💰 碳金融管理',
         children: [
-            { name: '资产开发管理', url: '/carbon_finance/asset_development' }
+            { name: '项目登记', url: '/carbon_finance/asset_development' },
+            { name: '材料审核', url: '/carbon_finance/asset_development?view=audit' },
+            { name: '资产台账', url: '/carbon_finance/asset_development?view=ledger' },
+            { name: '履约测算', url: '/carbon_finance/asset_development?view=compliance' }
+        ]
+    },
+    {
+        name: '📈 碳评价管理',
+        children: [
+            { name: '指标看板', url: '/reduction_overview?view=board' },
+            { name: '强度对标', url: '/reduction_overview?view=benchmark' },
+            { name: '构成分析', url: '/reduction_overview?view=structure' },
+            { name: '进度跟踪', url: '/reduction_overview?view=progress' }
         ]
     },
     {
         name: '⚙️ 系统管理',
         children: [
-            { name: '用户管理', url: '/settings' }
+            { name: '用户管理', url: '/settings' },
+            { name: '参数配置', url: '/settings?view=params' },
+            { name: '数据维护', url: '/settings?view=data' },
+            { name: '日志审计', url: '/settings?view=log' }
         ]
     }
 ];
@@ -40,7 +56,13 @@ function renderMenu() {
     var container = document.getElementById('navMenu');
     if (!container) return;
     container.innerHTML = '';
-    var currentPath = window.location.pathname;
+    var currentPath = window.location.pathname + window.location.search;
+    // 统一核算服务的四个视图共用一个菜单入口，按页面内选项卡切换
+    function urlMatch(target, cur) {
+        if (target === cur) return true;
+        if (target.indexOf('/accounting') === 0 && cur.indexOf('/accounting') === 0) return true;
+        return false;
+    }
     menuData.forEach(function(item) {
         var wrapper = document.createElement('div');
         wrapper.className = 'menu-item';
@@ -50,7 +72,7 @@ function renderMenu() {
         if (item.url && currentPath === item.url) isActive = true;
         if (item.children) {
             item.children.forEach(function(child) {
-                if (currentPath === child.url) isActive = true;
+                if (urlMatch(child.url, currentPath)) isActive = true;
             });
         }
         if (isActive) btn.classList.add('active');
@@ -59,7 +81,7 @@ function renderMenu() {
         btn.appendChild(label);
         if (item.children) {
             var arrow = document.createElement('span');
-            arrow.className = 'arrow' + (isActive ? ' open' : '');
+            arrow.className = 'arrow open';
             arrow.textContent = '▼';
             btn.appendChild(arrow);
             btn.onclick = function(e) {
@@ -72,11 +94,11 @@ function renderMenu() {
                 }
             };
             var submenu = document.createElement('div');
-            submenu.className = 'submenu' + (isActive ? ' open' : '');
+            submenu.className = 'submenu open';
             item.children.forEach(function(child) {
                 var subBtn = document.createElement('button');
                 subBtn.className = 'sub-btn';
-                if (currentPath === child.url) subBtn.classList.add('active');
+                if (urlMatch(child.url, currentPath)) subBtn.classList.add('active');
                 subBtn.textContent = child.name;
                 subBtn.onclick = function(e) {
                     e.stopPropagation();

@@ -295,6 +295,52 @@ def init_db():
             )
         ''')
 
+        # 运输链核算历史记录表：保证首次访问 /transport_chain/api/records 时表已存在
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transport_chain_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chain_type TEXT,
+                start_location TEXT,
+                end_location TEXT,
+                train_type TEXT,
+                seat_type TEXT,
+                energy_type TEXT,
+                transport_mode TEXT,
+                distance REAL,
+                weight REAL,
+                turnover REAL,
+                rail_emission REAL,
+                rail_intensity REAL,
+                rail_energy_intensity REAL,
+                road_emission REAL,
+                road_intensity REAL,
+                road_energy_intensity REAL,
+                reduction_amount REAL,
+                reduction_rate REAL,
+                chain_transport REAL,
+                chain_handling REAL,
+                chain_storage REAL,
+                chain_other REAL,
+                route_data TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+
+        # 产品碳足迹计算结果表：承接前端"计算"按钮的保存/查询/删除
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS product_footprint_calculations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id INTEGER,
+                product_name TEXT,
+                category_name TEXT,
+                quantity REAL,
+                total_emission REAL,
+                stages_json TEXT,
+                details_json TEXT,
+                calculated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+
         conn.commit()
 
         # 检查是否需要初始化示例数据
@@ -317,6 +363,23 @@ def init_db():
         # 初始化北京局(org_id=5)的示例数据
         # ============================================================
         _init_beijing_bureau_sample_data(conn)
+
+        # 运输链历史记录：首次启动时给出 3 条与算例口径自洽的示例记录
+        cursor.execute("SELECT COUNT(*) FROM transport_chain_records")
+        if cursor.fetchone()[0] == 0:
+            chain_demo = [
+                ('货运', '大同', '长沙', 1780, 139610.0, 15.5),
+                ('货运', '太原', '郑州', 480, 37646.4, 15.5),
+                ('货运', '郑州', '武汉', 525, 41175.8, 15.5),
+            ]
+            cursor.executemany('''
+                INSERT INTO transport_chain_records
+                (chain_type, start_location, end_location, distance,
+                 rail_emission, reduction_rate, route_data)
+                VALUES (?, ?, ?, ?, ?, ?, '[]')
+            ''', chain_demo)
+            conn.commit()
+            print("✅ 运输链历史记录示例数据初始化完成（3 条）")
 
 
 def init_sample_data(conn):
