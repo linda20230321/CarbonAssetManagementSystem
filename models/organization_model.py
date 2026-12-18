@@ -141,6 +141,13 @@ class SourceConfigDAO:
             return result
 
 
+def _current_batch():
+    with get_db() as conn:
+        r = conn.execute("SELECT config_value FROM system_configs "
+                         "WHERE config_key='current_batch'").fetchone()
+        return r[0] if r and r[0] else ''
+
+
 class EnergyDataDAO:
     """能耗数据访问对象"""
 
@@ -151,8 +158,9 @@ class EnergyDataDAO:
             cursor.execute('''
                 INSERT INTO energy_data 
                 (org_id, org_name, period_type, period_year, period_month, 
-                 period_quarter, period_start, period_end, data_json, total_emission)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 period_quarter, period_start, period_end, data_json, total_emission,
+                 batch_no)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 data.get('org_id'),
                 data.get('org_name'),
@@ -163,7 +171,8 @@ class EnergyDataDAO:
                 data.get('period_start'),
                 data.get('period_end'),
                 json.dumps(data.get('details', [])),
-                data.get('total', 0)
+                data.get('total', 0),
+                data.get('batch_no') or _current_batch() or ''
             ))
             conn.commit()
             return cursor.lastrowid

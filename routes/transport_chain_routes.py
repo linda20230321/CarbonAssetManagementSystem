@@ -48,7 +48,8 @@ def calculate_emission():
     route_data = data.get('route_data', [])
     org_id = data.get('org_id')
     org_name = data.get('org_name', '')
-    batch_no = data.get('batch_no') or 'B20241217-003'
+    from services import accounting_service as S
+    batch_no = data.get('batch_no') or S.current_batch()
 
     record_data = {
         'chain_type': chain_type,
@@ -103,8 +104,9 @@ def get_meta():
             'SELECT id, org_name, org_code FROM organizations ORDER BY id').fetchall()]
         batches = [dict(r) for r in conn.execute(
             'SELECT batch_no, case_name, period, status FROM accounting_batches ORDER BY id').fetchall()]
+    from services import accounting_service as S
     return jsonify({'orgs': orgs, 'batches': batches,
-                    'default_batch': 'B20241217-003'})
+                    'default_batch': S.current_batch()})
 
 
 @transport_chain_bp.route('/api/records/<int:record_id>', methods=['GET'])

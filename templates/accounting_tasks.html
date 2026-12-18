@@ -1,0 +1,119 @@
+<!-- templates/accounting_tasks.html -->
+{% extends "base.html" %}
+
+{% block page_title %}核算任务管理{% endblock %}
+
+{% block content %}
+<style>
+.task-wrap{display:flex;flex-direction:column;gap:12px;font-size:13px;color:#2c3e50;}
+.task-hint{background:#f4f9f6;border-left:3px solid #27ae60;padding:8px 12px;border-radius:4px;color:#5d6d7e;font-size:12px;line-height:1.7;}
+.task-panel{background:#fff;border:1px solid #e1e8ed;border-radius:6px;padding:12px 14px;}
+.task-panel h3{margin:0 0 10px 0;font-size:14px;font-weight:500;border-left:3px solid #3498db;padding-left:8px;}
+.task-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;}
+.task-form label{display:block;font-size:11px;color:#7f8c8d;margin-bottom:3px;}
+.task-form input,.task-form select{padding:6px 9px;border:1px solid #d0d7de;border-radius:4px;font-size:12px;min-width:160px;}
+.task-btn{padding:7px 16px;border:none;border-radius:4px;cursor:pointer;font-size:12px;background:#3498db;color:#fff;}
+.task-btn.green{background:#27ae60;}
+.task-btn.gray{background:#ecf0f1;color:#34495e;}
+.task-btn:disabled{opacity:.5;cursor:not-allowed;}
+table.task-t{width:100%;border-collapse:collapse;font-size:12px;}
+table.task-t th{background:#f4f6f7;text-align:left;padding:6px 8px;border:1px solid #e1e8ed;font-weight:500;white-space:nowrap;}
+table.task-t td{padding:5px 8px;border:1px solid #edf0f1;white-space:nowrap;}
+table.task-t tr:nth-child(even) td{background:#fafbfc;}
+table.task-t tr.cur td{background:#eafaf1;}
+.task-tag{padding:1px 7px;border-radius:3px;font-size:11px;background:#eaf2f8;color:#2980b9;}
+.task-tag.g{background:#eafaf1;color:#27ae60;}
+.task-tag.o{background:#fef5e7;color:#d68910;}
+.task-links a{margin-right:8px;color:#2980b9;text-decoration:none;font-size:11.5px;}
+.task-links a:hover{text-decoration:underline;}
+.task-msg{font-size:12px;color:#27ae60;min-height:16px;}
+</style>
+
+<div class="page-container task-wrap">
+    <div class="task-hint">
+        核算批次是三本账的共同身份。先在这里<b>新建批次并设为当前</b>，再到「运营组织碳核算 / 运输链碳核算 / 产品碳足迹核算」填报（三处都会带上当前批次），
+        最后到「统一核算服务」点<b>执行核算</b>，系统会把该批次的三处填报汇聚成原始计量记录，按归集规则分发并给出三口径结果与闭合校验。
+    </div>
+
+    <div class="task-panel">
+        <h3>新建核算批次</h3>
+        <form class="task-form" id="createForm" onsubmit="createBatch(event)">
+            <div><label>案例名称</label><input id="caseName" required placeholder="如：大同—长沙煤炭运输链"></div>
+            <div><label>核算周期</label><input id="period" required placeholder="如：2026-12" value="2026-12"></div>
+            <div><label>归属组织</label><select id="orgId"></select></div>
+            <button class="task-btn green" type="submit">创建并设为当前</button>
+            <span class="task-msg" id="msg"></span>
+        </form>
+    </div>
+
+    <div class="task-panel">
+        <h3>批次清单<small style="font-weight:400;color:#7f8c8d;font-size:11px;margin-left:8px;">当前批次：<span id="curBatch" style="color:#27ae60;">—</span></small></h3>
+        <table class="task-t">
+            <thead><tr><th>批次号</th><th>案例名称</th><th>周期</th><th>归属组织</th><th>状态</th><th>创建时间</th><th>操作与入口</th></tr></thead>
+            <tbody id="taskBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+var taskData = { batches: [], orgs: [], current_batch: '' };
+
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function(c) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
+    });
+}
+
+function loadTasks() {
+    fetch('/accounting/api/tasks').then(function(r){ return r.json(); }).then(function(d) {
+        taskData = d;
+        var sel = document.getElementById('orgId');
+        sel.innerHTML = '<option value="">不指定</option>' + d.orgs.map(function(o) {
+            return '<option value="' + o.id + '">' + esc(o.org_name) + '</option>';
+        }).join('');
+        document.getElementById('curBatch').textContent = d.current_batch || '—';
+        var body = document.getElementById('taskBody');
+        if (!d.batches.length) { body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#b0b8c4;">暂无批次</td></tr>'; return; }
+        body.innerHTML = d.batches.map(function(b) {
+            var cur = b.batch_no === d.current_batch;
+            var cls = b.status === '进行中' ? 'o' : (b.status === '已归档' ? '' : 'g');
+            var ops = '';
+            if (!cur) ops += '<button class="task-btn gray" onclick="activate(\'' + b.batch_no + '\')">设为当前</button> ';
+            else ops += '<span class="task-tag g">当前</span> ';
+            var bn = encodeURIComponent(b.batch_no);
+            ops += '<div class="task-links" style="margin-top:5px;">'
+                + '<a href="/accounting?batch=' + bn + '">执行核算</a>'
+                + '<a href="/organization?batch=' + bn + '">组织填报</a>'
+                + '<a href="/transport_chain?batch=' + bn + '">运输链填报</a>'
+                + '<a href="/product_footprint?batch=' + bn + '">产品填报</a></div>';
+            return '<tr class="' + (cur ? 'cur' : '') + '"><td><b>' + esc(b.batch_no) + '</b></td>'
+                + '<td>' + esc(b.case_name) + '</td><td>' + esc(b.period) + '</td>'
+                + '<td>' + esc(b.org_name || '—') + '</td>'
+                + '<td><span class="task-tag ' + cls + '">' + esc(b.status) + '</span></td>'
+                + '<td>' + esc(b.created_at) + '</td><td>' + ops + '</td></tr>';
+        }).join('');
+    });
+}
+
+function createBatch(e) {
+    e.preventDefault();
+    fetch('/accounting/api/tasks', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ case_name: document.getElementById('caseName').value,
+                               period: document.getElementById('period').value,
+                               org_id: document.getElementById('orgId').value })
+    }).then(function(r){ return r.json(); }).then(function(d) {
+        document.getElementById('msg').textContent = d.success
+            ? '已创建 ' + d.batch_no + '，并设为当前批次' : ('失败：' + d.error);
+        if (d.success) { document.getElementById('caseName').value = ''; loadTasks(); }
+    });
+}
+
+function activate(bn) {
+    fetch('/accounting/api/tasks/' + encodeURIComponent(bn) + '/activate', { method: 'POST' })
+        .then(function(r){ return r.json(); }).then(function(){ loadTasks(); });
+}
+
+document.addEventListener('DOMContentLoaded', loadTasks);
+</script>
+{% endblock %}

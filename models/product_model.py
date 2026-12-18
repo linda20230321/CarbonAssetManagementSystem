@@ -196,6 +196,13 @@ class ProductConfigDAO:
             return cursor.rowcount > 0
 
 
+def _current_batch():
+    with get_db() as conn:
+        r = conn.execute("SELECT config_value FROM system_configs "
+                         "WHERE config_key='current_batch'").fetchone()
+        return r[0] if r and r[0] else ''
+
+
 class ProductFootprintDAO:
     """产品碳足迹数据访问对象"""
 
@@ -206,13 +213,14 @@ class ProductFootprintDAO:
             cursor.execute('''
                 INSERT INTO product_footprint_calculations
                 (product_id, product_name, category_name, quantity,
-                 total_emission, stages_json, details_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                 total_emission, stages_json, details_json, batch_no)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (data.get('product_id'), data.get('product_name', ''),
                   data.get('category_name', ''), data.get('quantity', 1),
                   data.get('total_emission', 0),
                   json.dumps(data.get('stages', {})),
-                  json.dumps(data.get('details', []))))
+                  json.dumps(data.get('details', [])),
+                  data.get('batch_no') or _current_batch() or ''))
             conn.commit()
             return cursor.lastrowid
 

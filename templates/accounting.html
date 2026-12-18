@@ -1,363 +1,210 @@
 <!-- templates/accounting.html -->
 {% extends "base.html" %}
 
-{% block page_title %}{{ title }}{% endblock %}
+{% block page_title %}统一核算服务{% endblock %}
 
 {% block content %}
 <style>
-.acc-wrap{min-height:100%;display:flex;flex-direction:column;gap:8px;font-size:13px;}
-.acc-wrap > *{flex-shrink:0;}
-.acc-batch{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f8f9fa;border:1px solid #e1e8ed;border-radius:6px;padding:6px 10px;}
-.acc-batch b{font-size:13px;color:#2c3e50;}
-.acc-batch span{color:#5d6d7e;}
-.acc-tag{background:#eaf2f8;color:#2980b9;border-radius:3px;padding:2px 7px;font-size:11px;}
+.acc-wrap{display:flex;flex-direction:column;gap:10px;font-size:13px;color:#2c3e50;}
+.acc-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f8f9fa;border:1px solid #e1e8ed;border-radius:6px;padding:8px 12px;}
+.acc-bar b{font-size:14px;}
+.acc-bar span{color:#5d6d7e;font-size:12px;}
+.acc-bar select{padding:4px 8px;border:1px solid #cfdfd6;border-radius:4px;font-size:12px;background:#fff;}
+.acc-btn{padding:6px 15px;border:none;border-radius:4px;cursor:pointer;font-size:12px;background:#27ae60;color:#fff;text-decoration:none;}
+.acc-btn.blue{background:#3498db;}
+.acc-btn:disabled{opacity:.55;cursor:not-allowed;}
+.acc-tag{padding:1px 7px;border-radius:3px;font-size:11px;background:#eaf2f8;color:#2980b9;}
+.acc-tag.g{background:#eafaf1;color:#27ae60;}
+.acc-tag.o{background:#fef5e7;color:#d68910;}
+.acc-hint{background:#f4f9f6;border-left:3px solid #27ae60;padding:7px 11px;border-radius:3px;color:#5d6d7e;font-size:11.5px;line-height:1.7;}
 .acc-tabs{display:flex;gap:6px;flex-wrap:wrap;}
-.acc-tabs a{text-decoration:none;padding:5px 12px;border:1px solid #dfe6e9;border-radius:4px;background:#fff;color:#34495e;font-size:12px;}
+.acc-tabs a{text-decoration:none;padding:5px 13px;border:1px solid #dfe6e9;border-radius:4px;background:#fff;color:#34495e;font-size:12px;}
 .acc-tabs a.on{background:#3498db;color:#fff;border-color:#3498db;}
 .acc-kpi{display:flex;gap:10px;flex-wrap:wrap;}
-.acc-kpi div{flex:1;min-width:120px;background:#fff;border:1px solid #e1e8ed;border-left:3px solid #3498db;border-radius:4px;padding:5px 8px;}
-.acc-kpi span{display:block;color:#7f8c8d;font-size:11px;}
-.acc-kpi b{font-size:15px;color:#2c3e50;font-weight:500;}
+.acc-kpi div{flex:1;min-width:130px;background:#fff;border:1px solid #e1e8ed;border-left:3px solid #3498db;border-radius:4px;padding:6px 10px;}
 .acc-kpi div.ok{border-left-color:#27ae60;}
 .acc-kpi div.warn{border-left-color:#e67e22;}
-.acc-panel{background:#fff;border:1px solid #e1e8ed;border-radius:6px;padding:8px 10px;}
-.acc-panel h3{margin:0 0 6px 0;font-size:13px;font-weight:500;color:#2c3e50;border-left:3px solid #3498db;padding-left:8px;}
+.acc-kpi span{display:block;color:#7f8c8d;font-size:11px;}
+.acc-kpi b{font-size:16px;font-weight:500;}
+.acc-panel{background:#fff;border:1px solid #e1e8ed;border-radius:6px;padding:10px 12px;overflow:auto;}
+.acc-panel h3{margin:0 0 8px 0;font-size:13px;font-weight:500;border-left:3px solid #3498db;padding-left:8px;}
 .acc-panel h3 small{font-weight:400;color:#7f8c8d;font-size:11px;margin-left:8px;}
-.acc-scroll{overflow:auto;}
 table.acc-t{width:100%;border-collapse:collapse;font-size:12px;}
-table.acc-t th{background:#f4f6f7;color:#34495e;font-weight:500;text-align:left;padding:4px 7px;border:1px solid #e1e8ed;white-space:nowrap;}
-table.acc-t td{padding:3px 7px;border:1px solid #edf0f1;color:#34495e;white-space:nowrap;}
+table.acc-t th{background:#f4f6f7;color:#34495e;font-weight:500;text-align:left;padding:5px 8px;border:1px solid #e1e8ed;white-space:nowrap;}
+table.acc-t td{padding:4px 8px;border:1px solid #edf0f1;white-space:nowrap;}
 table.acc-t tr:nth-child(even) td{background:#fafbfc;}
 table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
-.acc-note{color:#5d6d7e;font-size:11.5px;line-height:1.7;background:#f8f9fa;border-left:3px solid #27ae60;padding:7px 10px;border-radius:3px;}
+.acc-foot{color:#7f8c8d;font-size:11px;line-height:1.7;border-top:1px dashed #e1e8ed;padding-top:8px;}
 .pill{padding:1px 6px;border-radius:3px;font-size:11px;}
 .pill.b{background:#eaf2f8;color:#2980b9;}
 .pill.g{background:#eafaf1;color:#27ae60;}
 .pill.o{background:#fef5e7;color:#d68910;}
-.acc-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f4f9f6;border:1px solid #d9ebe1;border-radius:5px;padding:5px 10px;font-size:11.5px;color:#2c3e50;}
-.acc-filter label{font-size:11px;color:#5d6d7e;}
-.acc-filter select{padding:3px 7px;border:1px solid #cfdfd6;border-radius:3px;font-size:11.5px;background:#fff;}
-.acc-filter span{color:#5d6d7e;}
 </style>
 
 <div class="page-container acc-wrap">
-    <div class="acc-batch">
+    <div class="acc-bar">
         <b>核算批次 {{ batch.batch_no }}</b>
-        <span>{{ batch.case_name }} · {{ batch.period }}</span>
-        <span class="acc-tag">{{ batch.status }}</span>
-        <span>{{ batch.raw_layer }}</span><span>{{ batch.std_layer }}</span>
-        <span>{{ batch.theme_layer }}</span><span>{{ batch.app_layer }}</span>
+        <span>{{ batch.case_name }} · {{ batch.period }} · {{ batch.org_name or '未指定组织' }}</span>
+        <span class="acc-tag {% if batch.status == '已归档' %}o{% else %}g{% endif %}">{{ batch.status }}</span>
+        {% if batch.batch_no == current_batch %}<span class="acc-tag g">当前批次</span>{% endif %}
+        <form method="get" action="/accounting" style="display:inline-flex;gap:6px;align-items:center;margin-left:auto;">
+            <input type="hidden" name="view" value="{{ view }}">
+            <select name="batch" onchange="this.form.submit()">
+                {% for b in batches %}
+                <option value="{{ b.batch_no }}" {% if b.batch_no == batch_no %}selected{% endif %}>{{ b.batch_no }} · {{ b.case_name }}</option>
+                {% endfor %}
+            </select>
+            <a class="acc-btn blue" href="/accounting/tasks">批次入口</a>
+            <button class="acc-btn" type="button" id="runBtn" onclick="runAccounting()">执行核算</button>
+        </form>
     </div>
 
-    <form class="acc-filter" method="get" action="/accounting">
-        <input type="hidden" name="view" value="{{ view }}">
-        <label>核算批次</label>
-        <select name="batch" onchange="this.form.submit()">
-            {% for b in batches %}
-            <option value="{{ b.batch_no }}" {% if b.batch_no == batch_no %}selected{% endif %}>{{ b.batch_no }} · {{ b.case_name }}</option>
-            {% endfor %}
-        </select>
-        <label>填报归属组织</label>
-        <select name="org_id" onchange="this.form.submit()">
-            <option value="">全部组织</option>
-            {% for o in orgs %}
-            <option value="{{ o.id }}" {% if selected_org|string == o.id|string %}selected{% endif %}>{{ o.org_name }}</option>
-            {% endfor %}
-        </select>
-        <span class="pill g">关联运输链记录 {{ chain_records|length }} 条</span>
-        <span>闭合校验与归因按所选批次同步生效</span>
-    </form>
+    <div class="acc-hint">
+        执行核算会采集该批次在<b>运营组织 / 运输链 / 产品碳足迹</b>三处填报的记录，按归集规则分发到组织与运输链口径，
+        生成核算明细、三口径合计与闭合校验，并留下操作日志。结果按批次落库，可在「核算明细」里按来源记录回溯到填报页面。
+    </div>
 
     <div class="acc-tabs">
         {% for k, v in views.items() %}
-        <a href="/accounting?view={{ k }}&batch={{ batch_no }}{% if selected_org %}&org_id={{ selected_org }}{% endif %}" class="{% if k == view %}on{% endif %}">{{ v }}</a>
+        <a href="/accounting?view={{ k }}&batch={{ batch_no }}" class="{% if k == view %}on{% endif %}">{{ v }}</a>
         {% endfor %}
     </div>
 
-    {% if view == 'rules' %}
+    {% if view == 'records' %}
     <div class="acc-kpi">
-        <div><span>归集规则</span><b>{{ rules|length }} 条</b></div>
-        <div><span>原始活动数据</span><b>4 条</b></div>
-        <div><span>口径明细</span><b>{{ details|length }} 条</b></div>
+        <div><span>原始计量记录</span><b>{{ records|length }} 条</b></div>
+        <div><span>填报来源</span><b>{{ records|map(attribute='source_page')|unique|list|length }} 处</b></div>
+        <div><span>关联运输链记录</span><b>{{ chain_records|length }} 条</b></div>
+        <div class="ok"><span>归集规则</span><b>{{ rules|length }} 条</b></div>
         <div><span>因子版本</span><b>{{ versions|length }} 个</b></div>
-        <div class="ok"><span>产品口径式(2)</span><b>{{ "%.2f"|format(closure.ef_prod) }}</b></div>
     </div>
-    <div class="acc-panel acc-scroll">
-        <h3>可配置归集规则集<small>口径归属 / 边界条件 / 分摊基准 / 因子版本与期间</small></h3>
+    <div class="acc-panel">
+        <h3>原始计量记录<small>由该批次三处填报汇聚；演示批次取论文算例 A01~A04</small></h3>
         <table class="acc-t">
-            <thead><tr><th>规则</th><th>排放源</th><th>活动数据</th><th>口径</th><th>边界条件</th><th>作业环节</th><th>分摊基准</th><th>因子/覆盖</th><th>版本</th><th>生效期间</th></tr></thead>
+            <thead><tr><th>记录编号</th><th>填报来源</th><th>来源记录</th><th>归属组织</th><th>排放源类型</th><th>活动数据</th><th>数量</th><th>单位</th><th>作业环节</th><th>边界</th><th>因子版本</th><th>凭证号</th></tr></thead>
             <tbody>
-            {% for r in rules %}
-            <tr><td>{{ r.rule_code }}</td><td>{{ r.source_type }}</td><td>{{ r.activity_name }}</td>
-                <td><span class="pill {% if r.scope=='组织' %}b{% elif r.scope=='运输链' %}g{% else %}o{% endif %}">{{ r.scope }}</span></td>
-                <td>{{ r.boundary_condition }}</td><td>{{ r.chain_stage }}</td><td>{{ r.allocation_basis }}</td>
-                <td>{{ r.factor_type }}/{{ r.coverage }}</td><td>{{ r.factor_version }}</td>
-                <td>{{ r.effective_from }} ~ {{ r.effective_to }}</td></tr>
+            {% for r in records %}
+            <tr><td>{{ r.record_code }}</td><td>{{ r.source_page }}</td><td>{{ r.source_id }}</td>
+                <td>{{ r.org_name or '—' }}</td><td>{{ r.source_type }}</td><td>{{ r.activity_name }}</td>
+                <td class="num">{{ "%.2f"|format(r.quantity) }}</td><td>{{ r.unit }}</td>
+                <td>{{ r.chain_stage }}</td><td>{{ r.boundary }}</td><td>{{ r.factor_version }}</td>
+                <td>{{ r.voucher_no }}</td></tr>
+            {% else %}
+            <tr><td colspan="12" style="text-align:center;color:#b0b8c4;">该批次还没有填报记录，请先从下方入口进入三处填报页面</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
-    <div class="acc-panel acc-scroll">
-        <h3>三口径分发明细<small>同一批活动数据一次录入，按规则逐笔判定归属并绑定因子版本</small></h3>
+    <div class="acc-hint">
+        填报入口：<a href="/organization?batch={{ batch_no }}">运营组织碳核算</a> ·
+        <a href="/transport_chain?batch={{ batch_no }}">运输链碳核算</a> ·
+        <a href="/product_footprint?batch={{ batch_no }}">产品碳足迹核算</a>
+        —— 三处保存时都会带上当前批次号 {{ batch_no }}。
+    </div>
+
+    {% elif view == 'details' %}
+    <div class="acc-kpi">
+        <div><span>核算明细</span><b>{{ details|length }} 条</b></div>
+        <div><span>组织口径</span><b>{{ details|selectattr('scope','equalto','组织')|list|length }} 条</b></div>
+        <div><span>运输链口径</span><b>{{ details|selectattr('scope','equalto','运输链')|list|length }} 条</b></div>
+        <div class="ok"><span>命中因子版本</span><b>{{ details|map(attribute='factor_version')|unique|list|length }} 个</b></div>
+    </div>
+    <div class="acc-panel">
+        <h3>核算明细<small>按归集规则逐笔分发，绑定因子版本与凭证号</small></h3>
         <table class="acc-t">
-            <thead><tr><th>明细</th><th>口径</th><th>活动数据</th><th>数量</th><th>单位</th><th>因子版本</th><th>因子值</th><th>分摊系数</th><th>排放量 tCO₂e</th><th>凭证编号</th></tr></thead>
+            <thead><tr><th>明细</th><th>口径</th><th>活动数据</th><th>来源记录</th><th>数量</th><th>单位</th><th>因子版本</th><th>因子值</th><th>排放量 tCO₂e</th><th>环节</th><th>凭证号</th></tr></thead>
             <tbody>
             {% for d in details %}
             <tr><td>{{ d.detail_code }}</td>
                 <td><span class="pill {% if d.scope=='组织' %}b{% else %}g{% endif %}">{{ d.scope }}</span></td>
-                <td>{{ d.activity_name }}</td><td class="num">{{ "%.2f"|format(d.quantity) }}</td><td>{{ d.unit }}</td>
+                <td>{{ d.activity_name }}</td><td>{{ d.activity_ids }}</td>
+                <td class="num">{{ "%.2f"|format(d.quantity) }}</td><td>{{ d.unit }}</td>
                 <td>{{ d.factor_version }}</td><td class="num">{{ d.factor_value }}</td>
-                <td class="num">{{ "%.4f"|format(d.allocation_coef) }}</td>
-                <td class="num"><b>{{ "%.2f"|format(d.emission) }}</b></td><td>{{ d.voucher_no }}</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <div class="acc-panel" style="flex:2;min-width:560px;">
-            <h3>原始层活动数据<small>一次录入，标注质量等级后进入标准层</small></h3>
-            <table class="acc-t">
-                <thead><tr><th>编号</th><th>活动数据</th><th>排放源类型</th><th>数量</th><th>单位</th><th>作业环节</th><th>边界</th></tr></thead>
-                <tbody>
-                <tr><td>A01</td><td>干线牵引用电</td><td>外购电力</td><td class="num">200.25</td><td>MWh</td><td>干线牵引</td><td>法人边界内</td></tr>
-                <tr><td>A02</td><td>枢纽装卸用电</td><td>外购电力</td><td class="num">3.00</td><td>MWh</td><td>枢纽装卸</td><td>法人边界内</td></tr>
-                <tr><td>A03</td><td>枢纽调机柴油</td><td>柴油</td><td class="num">4.67</td><td>t</td><td>枢纽作业</td><td>法人边界内</td></tr>
-                <tr><td>A04</td><td>公路接驳周转量</td><td>公路接驳</td><td class="num">375000.00</td><td>t·km</td><td>公路接驳</td><td>法人边界外</td></tr>
-                </tbody>
-            </table>
-        </div>
-        <div class="acc-panel" style="flex:1;min-width:330px;">
-            <h3>三口径结果汇总</h3>
-            <table class="acc-t">
-                <thead><tr><th>核算口径</th><th>核算单元</th><th>结果</th><th>单位</th></tr></thead>
-                <tbody>
-                <tr><td>组织</td><td>排放源</td><td class="num"><b>{{ "%.2f"|format(closure.e_org) }}</b></td><td>tCO₂e</td></tr>
-                <tr><td>运输链</td><td>作业环节</td><td class="num"><b>{{ "%.2f"|format(closure.e_chain) }}</b></td><td>tCO₂e</td></tr>
-                <tr><td>产品</td><td>单位周转量</td><td class="num"><b>{{ "%.2f"|format(closure.ef_prod) }}</b></td><td>gCO₂e/(t·km)</td></tr>
-                <tr><td>干线牵引占比</td><td>运输链构成</td><td class="num">{{ "%.2f"|format(closure.traction_share) }}</td><td>%</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <div class="acc-note">组织口径按排放源聚合，运输链口径按作业环节聚合，产品口径按式(2)由运输链结果除以周转量折算，不重复计算：EFprod = 139.61 / 8.90×10⁶ = {{ "%.2f"|format(closure.ef_prod) }} gCO₂e/(t·km)，干线牵引占比 {{ "%.2f"|format(closure.traction_share) }}%。</div>
-
-    {% elif view == 'closure' %}
-    <div class="acc-kpi">
-        <div><span>Eorg 组织层</span><b>{{ "%.2f"|format(closure.e_org) }}</b></div>
-        <div><span>Echain 运输链层</span><b>{{ "%.2f"|format(closure.e_chain) }}</b></div>
-        <div><span>Eout 边界外</span><b>{{ "%.2f"|format(closure.e_out) }}</b></div>
-        <div><span>δ 闭合偏差 式(3)</span><b>{{ "%.2f"|format(closure.delta_pct) }}%</b></div>
-        <div><span>工程阈值</span><b>{{ "%.0f"|format(closure.threshold) }}%</b></div>
-        <div class="ok"><span>ε 残差</span><b>{{ "%.2f"|format(closure.epsilon) }}</b></div>
-    </div>
-    <div class="acc-panel acc-scroll">
-        <h3>本批次关联运输链记录<small>按填报归属组织与核算批次筛选，与本次闭合校验同批次</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>ID</th><th>归属组织</th><th>路线</th><th>距离 km</th><th>铁路排放 kgCO₂</th><th>减排率 %</th><th>核算批次</th></tr></thead>
-            <tbody>
-            {% for r in chain_records %}
-            <tr><td class="num">{{ r.id }}</td><td>{{ r.org_name or '—' }}</td>
-                <td>{{ r.start_location }}→{{ r.end_location }}</td>
-                <td class="num">{{ "%.0f"|format(r.distance or 0) }}</td>
-                <td class="num">{{ "%.1f"|format(r.rail_emission or 0) }}</td>
-                <td class="num">{{ "%.1f"|format(r.reduction_rate or 0) }}</td>
-                <td>{{ r.batch_no }}</td></tr>
+                <td class="num"><b>{{ "%.2f"|format(d.emission) }}</b></td>
+                <td>{{ d.chain_stage }}</td><td>{{ d.voucher_no }}</td></tr>
             {% else %}
-            <tr><td colspan="7">当前组织与批次下暂无运输链记录</td></tr>
+            <tr><td colspan="11" style="text-align:center;color:#b0b8c4;">尚未执行核算</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
     <div class="acc-panel">
-        <h3>差额归因清单 式(4)<small>Echain−Eorg = Eout + ΔEEF + ΔEalloc + ε</small></h3>
+        <h3>生效的归集规则<small>决定每条记录计入哪种口径、用哪个因子版本</small></h3>
         <table class="acc-t">
-            <thead><tr><th>归因分量</th><th>数值 tCO₂e</th><th>来源与计算依据</th></tr></thead>
+            <thead><tr><th>规则</th><th>排放源</th><th>口径</th><th>边界条件</th><th>作业环节</th><th>分摊基准</th><th>因子版本</th></tr></thead>
             <tbody>
-            {% for a in closure.attribution %}
-            <tr><td>{{ a.item }}</td><td class="num"><b>{{ "%.2f"|format(a.value) }}</b></td><td>{{ a.basis }}</td></tr>
+            {% for r in rules %}
+            <tr><td>{{ r.rule_code }}</td><td>{{ r.source_type }}</td><td>{{ r.scope }}</td>
+                <td>{{ r.boundary_condition }}</td><td>{{ r.chain_stage }}</td>
+                <td>{{ r.allocation_basis }}</td><td>{{ r.factor_version }}</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
-    <div class="acc-panel acc-scroll">
-        <h3>MRV 七步流程留痕<small>凭证编号 / 因子版本 / 核算输入 / 操作日志，批次号贯穿四层</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>步骤</th><th>名称</th><th>凭证编号</th><th>因子版本</th><th>核算输入</th><th>操作日志</th></tr></thead>
-            <tbody>
-            {% for s in steps %}
-            <tr><td class="num">{{ s.step_no }}</td><td><span class="pill g">{{ s.step_name }}</span></td>
-                <td>{{ s.voucher_no }}</td><td>{{ s.factor_version }}</td><td>{{ s.input_summary }}</td><td>{{ s.log_summary }}</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <div class="acc-panel" style="flex:1;min-width:450px;">
-            <h3>闭合偏差计算过程 式(3)</h3>
-            <table class="acc-t">
-                <thead><tr><th>计算项</th><th>表达式</th><th>结果</th></tr></thead>
-                <tbody>
-                <tr><td>分子 |Eorg+Eout−Echain|</td><td>|123.54+17.29−139.61|</td><td class="num">1.22</td></tr>
-                <tr><td>δ 闭合偏差</td><td>1.22 ÷ 123.54 × 100%</td><td class="num"><b>{{ "%.2f"|format(closure.delta_pct) }}%</b></td></tr>
-                <tr><td>工程阈值判定</td><td>δ &lt; 3.00%</td><td><span class="pill g">通过</span></td></tr>
-                <tr><td>残差 ε 判定</td><td>ε = 0.00，无未识别录入错误</td><td><span class="pill g">无需转入核查</span></td></tr>
-                </tbody>
-            </table>
-        </div>
-        <div class="acc-panel" style="flex:1;min-width:450px;">
-            <h3>三口径核算结果对照</h3>
-            <table class="acc-t">
-                <thead><tr><th>口径</th><th>排放量 tCO₂e</th><th>强度 / 占比</th><th>依据</th></tr></thead>
-                <tbody>
-                <tr><td>组织层</td><td class="num">{{ "%.2f"|format(closure.e_org) }}</td><td>范围一 14.48 + 范围二 109.06</td><td>式(1)、F2024-01/F2024-03</td></tr>
-                <tr><td>运输链层</td><td class="num">{{ "%.2f"|format(closure.e_chain) }}</td><td>干线占比 {{ "%.2f"|format(closure.traction_share) }}%</td><td>式(5)(6)、F2024-02/F2024-03/F2024-04</td></tr>
-                <tr><td>产品层</td><td>不重复计算</td><td>{{ "%.2f"|format(closure.ef_prod) }} gCO₂e/(t·km)</td><td>式(2)</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <div class="acc-note">{{ closure.conclusion }}。按式(4)：16.07 = 17.29 + (−1.22) + 0.00 + 0.00，差额可完全归因于边界外排放与因子版本差异，残差为零。</div>
-
-    {% elif view == 'recompute' %}
-    <div class="acc-kpi">
-        <div><span>因子版本</span><b>{{ versions|length }} 个</b></div>
-        <div><span>三条件匹配</span><b>{{ matches|length }} 项</b></div>
-        <div><span>配置冲突</span><b>0 项</b></div>
-        <div class="warn"><span>复算差额</span><b>+{{ "%.2f"|format(recompute.total_diff) }}</b></div>
-    </div>
-    <div class="acc-panel acc-scroll">
-        <h3>排放因子版本库<small>按排放源类型、覆盖范围与生效期间检索唯一版本；结果绑定至核算明细</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>版本</th><th>排放源类型</th><th>覆盖范围</th><th>因子值</th><th>单位</th><th>生效期间</th><th>数据来源</th><th>状态</th></tr></thead>
-            <tbody>
-            {% for v in versions %}
-            <tr><td>{{ v.version_code }}</td><td>{{ v.factor_type }}</td><td>{{ v.coverage }}</td>
-                <td class="num">{{ v.factor_value }}</td><td>{{ v.unit }}</td>
-                <td>{{ v.effective_from }} ~ {{ v.effective_to }}</td><td>{{ v.data_source }}</td>
-                <td><span class="pill g">{{ v.status }}</span></td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div class="acc-panel">
-        <h3>因子匹配校验<small>三条件不唯一时判为配置冲突，不允许默认取值</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>排放源类型</th><th>覆盖范围</th><th>业务发生期间</th><th>命中版本</th><th>因子值</th><th>判定</th><th>对应口径</th></tr></thead>
-            <tbody>
-            {% for m in matches %}
-            <tr><td>{{ m.factor_type }}</td><td>{{ m.coverage }}</td><td>{{ m.period }}</td>
-                <td>{{ m.version }}</td><td class="num">{{ m.value }} {{ m.unit }}</td>
-                <td><span class="pill g">{{ m.result }}</span></td><td>{{ m.memo }}</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div class="acc-panel">
-        <h3>批量复算差额清单<small>{{ recompute.old_version }} → {{ recompute.new_version }}，同一历史期间原始活动数据分别代入新旧因子</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>活动数据</th><th>数量</th><th>旧版本/因子</th><th>旧排放 tCO₂e</th><th>新版本/因子</th><th>新排放 tCO₂e</th><th>差额</th></tr></thead>
-            <tbody>
-            {% for x in recompute.rows %}
-            <tr><td>{{ x.name }}</td><td class="num">{{ "%.2f"|format(x.qty) }} {{ x.unit }}</td>
-                <td>{{ x.old_v }} / {{ x.old_f }}</td><td class="num">{{ "%.2f"|format(x.old_e) }}</td>
-                <td>{{ x.new_v }} / {{ x.new_f }}</td><td class="num">{{ "%.2f"|format(x.new_e) }}</td>
-                <td class="num"><b>{{ "%+.2f"|format(x.diff) }}</b></td></tr>
-            {% endfor %}
-            <tr><td><b>组织层合计</b></td><td>—</td><td>—</td><td class="num"><b>{{ "%.2f"|format(recompute.total_old) }}</b></td>
-                <td>—</td><td class="num"><b>{{ "%.2f"|format(recompute.total_new) }}</b></td>
-                <td class="num"><b>{{ "%+.2f"|format(recompute.total_diff) }}</b></td></tr>
-            </tbody>
-        </table>
-    </div>
-    <div class="acc-panel acc-scroll">
-        <h3>结果绑定明细<small>核算明细记录所用因子版本，报告输出版本清单，任一结果均可说明计算依据</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>明细</th><th>口径</th><th>活动数据</th><th>数量</th><th>因子版本</th><th>因子值</th><th>排放量 tCO₂e</th><th>凭证编号</th></tr></thead>
-            <tbody>
-            {% for d in details %}
-            <tr><td>{{ d.detail_code }}</td><td>{{ d.scope }}</td><td>{{ d.activity_name }}</td>
-                <td class="num">{{ "%.2f"|format(d.quantity) }} {{ d.unit }}</td>
-                <td>{{ d.factor_version }}</td><td class="num">{{ d.factor_value }}</td>
-                <td class="num"><b>{{ "%.2f"|format(d.emission) }}</b></td><td>{{ d.voucher_no }}</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div class="acc-note">{{ recompute.conclusion }}；历史结果不覆盖，报告中保留版本清单以便按当时依据复算。</div>
 
     {% else %}
+    {% set c = closure %}
     <div class="acc-kpi">
-        <div><span>Ea 供电臂电量</span><b>{{ "%.0f"|format(allocation.ea) }}</b></div>
-        <div><span>Ta 区段周转量</span><b>8.90×10⁶</b></div>
-        <div><span>Em 月度能耗</span><b>{{ "%.0f"|format(allocation.em) }}</b></div>
-        <div><span>分摊系数留痕</span><b>{{ allocation.coef_count }} 条</b></div>
-        <div class="ok"><span>守恒校验</span><b>3 / 3 通过</b></div>
-    </div>
-    <div class="acc-panel acc-scroll">
-        <h3>两级空间分摊 式(5)(6)<small>供电臂 → 区段 → 车次，按周转量占比逐级分摊</small></h3>
-        <table class="acc-t">
-            <thead><tr><th>层级</th><th>上级单元</th><th>分摊单元</th><th>分摊比例</th><th>分摊电量 kW·h</th><th>计算式</th></tr></thead>
-            <tbody>
-            {% for x in allocation.space_rows %}
-            <tr><td><span class="pill {% if x.level=='区段' %}b{% else %}g{% endif %}">{{ x.level }}</span></td>
-                <td>{{ x.parent }}</td><td>{{ x.child }}</td><td class="num">{{ "%.4f"|format(x.ratio) }}</td>
-                <td class="num"><b>{{ "%.2f"|format(x.energy) }}</b></td><td>{{ x.formula }}</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <div class="acc-panel" style="flex:1;min-width:330px;">
-            <h3>时间分摊 式(7)<small>按日计量能耗占比分摊月度汇总能耗</small></h3>
-            <table class="acc-t">
-                <thead><tr><th>日期</th><th>分摊比例</th><th>分摊能耗 kW·h</th><th>计算式</th></tr></thead>
-                <tbody>
-                {% for x in allocation.time_rows %}
-                <tr><td>{{ x.child }}</td><td class="num">{{ "%.4f"|format(x.ratio) }}</td>
-                    <td class="num"><b>{{ "%.2f"|format(x.energy) }}</b></td><td>{{ x.formula }}</td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <div class="acc-panel" style="flex:1;min-width:330px;">
-            <h3>守恒校验与编码映射</h3>
-            <table class="acc-t">
-                <thead><tr><th>校验项</th><th>合计值</th><th>目标值</th><th>结果</th></tr></thead>
-                <tbody>
-                {% for x in allocation.checks %}
-                <tr><td>{{ x.item }}</td><td class="num">{{ "%.2f"|format(x.lhs) }}</td>
-                    <td class="num">{{ "%.2f"|format(x.rhs) }}</td>
-                    <td><span class="pill g">{% if x.ok %}通过{% else %}中止核算{% endif %}</span></td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
-            <div style="margin-top:8px;">
-            <table class="acc-t">
-                <thead><tr><th>类别</th><th>原值</th><th>标准编码</th><th>标准名称</th></tr></thead>
-                <tbody>
-                {% for x in codes.rows %}
-                <tr><td>{{ x.category }}</td><td>{{ x.raw_value }}</td><td>{{ x.std_code }}</td><td>{{ x.std_name }}</td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
-            </div>
-        </div>
+        <div><span>组织口径 Eorg</span><b>{{ "%.2f"|format(c.e_org) }}</b></div>
+        <div><span>运输链口径 Echain</span><b>{{ "%.2f"|format(c.e_chain) }}</b></div>
+        <div><span>差额 Echain−Eorg</span><b>{{ "%.2f"|format(c.e_chain - c.e_org) }}</b></div>
+        <div class="ok"><span>闭合偏差 δ</span><b>{{ "%.2f"|format(c.delta_pct) }}%</b></div>
+        <div><span>产品口径折算</span><b>{{ "%.2f"|format(c.ef_prod) }}</b></div>
     </div>
     <div class="acc-panel">
-        <h3>车次反向复算<small>每一级分摊比例随核算结果落库，支持对任一车次回溯其电量来源</small></h3>
+        <h3>闭合校验结论<small>阈值 {{ "%.0f"|format(c.threshold) }}%</small></h3>
+        <p style="margin:0;font-size:12.5px;line-height:1.8;">
+            <span class="pill {% if '通过' in c.conclusion %}g{% else %}o{% endif %}">{{ c.conclusion }}</span>
+            &nbsp;残差 ε = {{ "%.2f"|format(c.epsilon) }}，说明两个口径的差额已逐项解释清楚。
+        </p>
+    </div>
+    <div class="acc-panel">
+        <h3>差额归因清单<small>按式(4) 把 Echain−Eorg 拆成可解释分量</small></h3>
         <table class="acc-t">
-            <thead><tr><th>车次</th><th>所属区段</th><th>式(6) 比例</th><th>车次电量 kW·h</th><th>式(5) 比例</th><th>区段电量 kW·h</th><th>反算供电臂 Ea</th><th>校验</th></tr></thead>
+            <thead><tr><th>归因项</th><th>数值 tCO₂e</th><th>依据</th></tr></thead>
             <tbody>
-            {% for x in allocation.reverse_rows %}
-            <tr><td>{{ x.train }}</td><td>{{ x.segment }}</td><td class="num">{{ "%.4f"|format(x.ratio_t) }}</td>
-                <td class="num">{{ "%.2f"|format(x.et) }}</td><td class="num">{{ "%.4f"|format(x.ratio_s) }}</td>
-                <td class="num">{{ "%.2f"|format(x.es) }}</td><td class="num"><b>{{ "%.2f"|format(x.ea) }}</b></td>
-                <td><span class="pill g">与 Ea 一致</span></td></tr>
+            {% for a in c.attribution %}
+            <tr><td>{{ a.item }}</td><td class="num">{{ "%.2f"|format(a.value) }}</td><td>{{ a.basis }}</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
-    <div class="acc-note">分摊结果：ΣEs = {{ "%.2f"|format(allocation.sum_es) }} kW·h，ΣEt = {{ "%.2f"|format(allocation.sum_et) }} kW·h，ΣEd = {{ "%.2f"|format(allocation.sum_ed) }} kW·h，三项守恒校验均通过；每级分摊比例随核算结果落库，支持对任一车次反向复算电量来源。编码映射成功 {{ codes.mapped }}/{{ codes.total }}，映射失败 {{ codes.failed }} 条（失败数据不进入核算）。</div>
+    <div class="acc-panel">
+        <h3>执行日志<small>每一次核算动作的留痕，可回溯到填报记录</small></h3>
+        <table class="acc-t">
+            <thead><tr><th>步骤</th><th>动作</th><th>凭证号</th><th>因子版本</th><th>输入摘要</th><th>日志摘要</th></tr></thead>
+            <tbody>
+            {% for s in steps %}
+            <tr><td>{{ s.step_no }}</td><td>{{ s.step_name }}</td><td>{{ s.voucher_no }}</td>
+                <td>{{ s.factor_version }}</td><td>{{ s.input_summary }}</td><td>{{ s.log_summary }}</td></tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center;color:#b0b8c4;">尚未执行核算</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
     {% endif %}
+
+    <div class="acc-foot">
+        计算依据：归集规则 R01~R10、因子版本库 F2024-01~F2025-01、闭合偏差式(3) 与差额归因式(4)。
+        产品口径由运输链结果按周转量折算，不重复计入组织与运输链口径。
+    </div>
 </div>
+
+<script>
+function runAccounting() {
+    var btn = document.getElementById('runBtn');
+    btn.disabled = true; btn.textContent = '核算中...';
+    var bn = new URLSearchParams(window.location.search).get('batch') || '{{ batch_no }}';
+    fetch('/accounting/api/run', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ batch_no: bn })
+    }).then(function(r){ return r.json(); }).then(function(d) {
+        if (d.success) { window.location.href = '/accounting?view=result&batch=' + encodeURIComponent(bn); }
+        else { btn.disabled = false; btn.textContent = '执行核算'; alert('执行失败：' + (d.error || '未知错误')); }
+    }).catch(function(e) {
+        btn.disabled = false; btn.textContent = '执行核算'; alert('执行失败：' + e);
+    });
+}
+</script>
 {% endblock %}

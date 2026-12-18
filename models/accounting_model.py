@@ -50,11 +50,31 @@ DDL = [
         batch_no TEXT UNIQUE,
         case_name TEXT,
         period TEXT,
+        org_id INTEGER,
+        org_name TEXT,
         raw_layer TEXT,
         std_layer TEXT,
         theme_layer TEXT,
         app_layer TEXT,
         status TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''',
+    '''CREATE TABLE IF NOT EXISTS activity_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        batch_no TEXT,
+        record_code TEXT,
+        source_page TEXT,
+        source_id TEXT,
+        org_id INTEGER,
+        org_name TEXT,
+        source_type TEXT,
+        activity_name TEXT,
+        quantity REAL,
+        unit TEXT,
+        chain_stage TEXT,
+        boundary TEXT,
+        factor_version TEXT,
+        voucher_no TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )''',
     '''CREATE TABLE IF NOT EXISTS accounting_details (
@@ -180,37 +200,66 @@ ALLOCATION_RULES = [
 
 
 def init_accounting():
-    """建表并播种算例演示数据；仅作用于本模块新增的 7 张表，可重复执行。"""
+    """幂等播种：只在空表时写入演示数据，绝不删除用户新建批次与核算结果。"""
     with get_db() as conn:
         cur = conn.cursor()
         for sql in DDL:
             cur.execute(sql)
-        for t in ("allocation_rules", "factor_versions", "accounting_batches",
-                  "accounting_details", "closure_checks", "allocation_coefs",
-                  "mrv_steps", "code_mappings"):
-            cur.execute("DELETE FROM %s" % t)
+        # 兼容已有库：补齐批次表的归属组织字段
+        cur.execute("PRAGMA table_info(accounting_batches)")
+        cols = {r[1] for r in cur.fetchall()}
+        for col, decl in (("org_id", "INTEGER"), ("org_name", "TEXT")):
+            if col not in cols:
+                cur.execute("ALTER TABLE accounting_batches ADD COLUMN %s %s" % (col, decl))
 
-        cur.executemany('''INSERT INTO factor_versions
-            (version_code, factor_type, coverage, factor_value, unit,
-             effective_from, effective_to, data_source, status)
-            VALUES (?,?,?,?,?,?,?,?, '启用')''', FACTOR_VERSIONS)
-
-        cur.executemany('''INSERT INTO allocation_rules
-            (rule_code, source_type, activity_name, scope, boundary_condition,
-             chain_stage, allocation_basis, factor_type, coverage, factor_version,
-             effective_from, effective_to, status, description)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'启用',?)''',
-            [r[:12] + (r[12],) for r in ALLOCATION_RULES])
-
-        cur.executemany('''INSERT INTO code_mappings
-            (category, raw_value, std_code, std_name) VALUES (?,?,?,?)''', CODE_MAPPINGS)
-
-        cur.execute('''INSERT INTO accounting_batches
-            (batch_no, case_name, period, raw_layer, std_layer, theme_layer, app_layer, status)
-            VALUES (?,?,?,?,?,?,?,?)''',
-            ("B20241217-003", "大同—长沙煤炭运输链", "2024-12",
-             "原始层：4 条计量记录", "标准层：4 条标准化活动数据",
-             "主题层：6 条口径明细", "应用层：1 份核算报告 + 1 次闭合校验", "已归档"))
+        if cur.execute("SELECT COUNT(*) FROM factor_versions").fetchone()[0] == 0:
+            cur.executemany('''INSERT INTO factor_versions
+                (version_code, factor_type, coverage, factor_value, unit,
+                 effective_from, effective_to, data_source, status)
+                VALUES (?,?,?,?,?,?,?,?, '启用')''', FACTOR_VERSIONS)
+        if cur.execute("SELECT COUNT(*) FROM allocation_rules").fetchone()[0] == 0:
+            cur.executemany('''INSERT INTO allocation_rules
+                (rule_code, source_type, activity_name, scope, boundary_condition,
+                 chain_stage, allocation_basis, factor_type, coverage, factor_version,
+                 effective_from, effective_to, status, description)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'启用',?)''',
+                [r[:12] + (r[12],) for r in ALLOCATION_RULES])
+        if cur.execute("SELECT COUNT(*) FROM code_mappings").fetchone()[0] == 0:
+            cur.executemany('''INSERT INTO code_mappings
+                (category, raw_value, std_code, std_name) VALUES (?,?,?,?)''', CODE_MAPPINGS)
+        if cur.execute("SELECT COUNT(*) FROM accounting_batches").fetchone()[0] == 0:
+            cur.execute('''INSERT INTO accounting_batches
+                (batch_no, case_name, period, org_id, org_name,
+                 raw_layer, std_layer, theme_layer, app_layer, status)
+                VALUES (?,?,?,?,?,?,?,?,?,?)''',
+                ("B20241217-003", "大同—长沙煤炭运输链", "2024-12", 5,
+                 "中国铁路北京局集团有限公司",
+                 "原始层：4 条计量记录", "标准层：4 条标准化活动数据",
+                 "主题层：6 条口径明细", "应用层：1 份核算报告 + 1 次闭合校验", "已归档"))
+        cur.execute('''UPDATE accounting_batches SET org_id=5,
+            org_name='中国铁路北京局集团有限公司'
+            WHERE batch_no='B20241217-003' AND org_id IS NULL''')
+        # 演示批次的原始计量记录（论文 4.1 算例 A01~A04）
+        if cur.execute("SELECT COUNT(*) FROM activity_records").fetchone()[0] == 0:
+            demo = []
+            for i, a in enumerate(CASE_ACTIVITIES, 1):
+                demo.append(("B20241217-003", a["code"], "算例预置", a["code"], 5,
+                             "中国铁路北京局集团有限公司", a["source_type"], a["name"],
+                             a["qty"], a["unit"], a["stage"], a["boundary"],
+                             {"干线牵引": "F2024-02", "枢纽装卸": "F2024-02",
+                              "枢纽作业": "F2024-03", "公路接驳": "F2024-04"}[a["stage"]],
+                             "V20241217-%03d" % i))
+            cur.executemany('''INSERT INTO activity_records
+                (batch_no, record_code, source_page, source_id, org_id, org_name,
+                 source_type, activity_name, quantity, unit, chain_stage, boundary,
+                 factor_version, voucher_no)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', demo)
+        # 一次性迁移：清掉早期版本写死的演示日志，让执行台按真实动作重建
+        stale = cur.execute("SELECT COUNT(*) FROM mrv_steps "
+                            "WHERE batch_no='B20241217-003' AND voucher_no LIKE 'V20241217-%'").fetchone()[0]
+        if stale:
+            for t in ("accounting_details", "closure_checks", "allocation_coefs", "mrv_steps"):
+                cur.execute("DELETE FROM %s WHERE batch_no='B20241217-003'" % t)
         conn.commit()
 
 
@@ -218,6 +267,18 @@ def fetch_all(table, where="", args=()):
     with get_db() as conn:
         sql = "SELECT * FROM %s %s" % (table, where)
         return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+
+def fetch_one(table, where="", args=()):
+    rows = fetch_all(table, where, args)
+    return rows[0] if rows else None
+
+
+def execute(sql, args=()):
+    with get_db() as conn:
+        cur = conn.execute(sql, args)
+        conn.commit()
+        return cur.lastrowid
 
 
 def execute_many(sql, rows):

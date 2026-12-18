@@ -5,6 +5,13 @@ from models.database import get_db
 
 DEFAULT_BATCH_NO = 'B20241217-003'
 
+
+def _current_batch_or_default():
+    with get_db() as conn:
+        r = conn.execute("SELECT config_value FROM system_configs "
+                         "WHERE config_key='current_batch'").fetchone()
+        return r[0] if r and r[0] else DEFAULT_BATCH_NO
+
 # 列表查询与单条查询的共同字段（含填报归属组织与核算批次）
 LIST_FIELDS = '''id, chain_type, start_location, end_location,
        train_type, seat_type, energy_type, transport_mode,
@@ -132,7 +139,7 @@ class TransportChainDAO:
                 json.dumps(data.get('route_data', [])),
                 data.get('org_id'),
                 data.get('org_name', ''),
-                data.get('batch_no') or DEFAULT_BATCH_NO,
+                data.get('batch_no') or _current_batch_or_default(),
             ))
             conn.commit()
             return cursor.lastrowid
@@ -179,7 +186,7 @@ class TransportChainDAO:
                 json.dumps(data.get('route_data', [])),
                 data.get('org_id'),
                 data.get('org_name', ''),
-                data.get('batch_no') or DEFAULT_BATCH_NO,
+                data.get('batch_no') or _current_batch_or_default(),
                 record_id
             ))
             conn.commit()

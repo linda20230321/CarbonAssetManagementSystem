@@ -673,7 +673,8 @@ function calculateFootprint() {
         quarter: quarter || null,
         period_start: start || null,
         period_end: end || null,
-        activities: activities
+        activities: activities,
+        batch_no: (typeof currentBatchNo === 'function' ? currentBatchNo() : '')
     };
 
     fetch('/api/calculate_footprint', {

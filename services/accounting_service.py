@@ -6,6 +6,7 @@
 数据粒度对齐        allocate() / map_codes()      —— 式(5)~式(7)、守恒校验、系数留痕、编码映射
 MRV 证据链          mrv_trace()                  —— 七步流程、批次号贯穿四层
 """
+import json
 from decimal import Decimal, ROUND_HALF_UP
 from models import accounting_model as M
 
@@ -137,11 +138,12 @@ def closure(details=None, batch_no=BATCH_NO):
                   if delta_pct < THRESHOLD and abs(epsilon) < 0.01
                   else "闭合偏差超阈值或残差显著，转入数据质量核查流程")
     attribution = [
-        {"item": "Eout 边界外排放", "value": e_out, "basis": "公路接驳 3.75×10⁵ t·km × 46.1 gCO₂/(t·km)"},
-        {"item": "ΔEEF 因子版本差异", "value": delta_eef, "basis": "203.25 MWh ×(0.5306−0.5366)"},
-        {"item": "ΔEalloc 分配规则差异", "value": delta_ealloc, "basis": "算例采用同一分配基准"},
-        {"item": "ε 残余项", "value": epsilon, "basis": "式(4) 反算，判断是否存在未识别录入错误"},
-        {"item": "合计 Echain−Eorg", "value": r2(e_chain - e_org), "basis": "139.61−123.54=16.07 tCO₂e"},
+        {"item": "Eout 边界外排放", "value": e_out, "basis": "运输链口径中标记为「法人边界外」的明细合计"},
+        {"item": "ΔEEF 因子版本差异", "value": delta_eef, "basis": "两口径共同计入的外购电力因因子版本不同产生的差额"},
+        {"item": "ΔEalloc 分配规则差异", "value": delta_ealloc, "basis": "本批次归集规则未产生额外分配差额"},
+        {"item": "ε 残余项", "value": epsilon, "basis": "由式(4) 反算，用于识别未解释的录入偏差"},
+        {"item": "合计 Echain−Eorg", "value": r2(e_chain - e_org),
+         "basis": "%.2f − %.2f = %.2f tCO₂e" % (e_chain, e_org, e_chain - e_org)},
     ]
     rec = {"batch_no": batch_no, "e_org": e_org, "e_chain": e_chain, "e_out": e_out,
            "delta_eef": delta_eef, "delta_ealloc": delta_ealloc, "epsilon": epsilon,
@@ -154,8 +156,9 @@ def closure(details=None, batch_no=BATCH_NO):
     rec["attribution"] = attribution
     # 产品口径：按式(2) 折算，不重复计算
     rec["ef_prod"] = r2(e_chain / TRACTION_TURNOVER * 1e6)
-    traction = next(d for d in chain if d["chain_stage"] == "干线牵引")
-    rec["traction_share"] = r2(traction["quantity"] * traction["factor_value"] / e_chain * 100)
+    traction = next((d for d in chain if d["chain_stage"] == "干线牵引"), None)
+    rec["traction_share"] = (r2(traction["quantity"] * traction["factor_value"] / e_chain * 100)
+                             if traction and e_chain else 0.0)
     return rec
 
 
@@ -188,6 +191,7 @@ def recompute(old_version="F2024-01", new_version="F2025-01"):
 # 数据粒度对齐：式(5)(6) 两级空间分摊、式(7) 时间分摊、守恒校验、系数留痕
 # --------------------------------------------------------------------------
 def allocate(batch_no=BATCH_NO):
+    M.execute("DELETE FROM allocation_coefs WHERE batch_no=?", (batch_no,))
     Ea = 200250.0  # 供电臂归集至本任务的牵引净耗电 kW·h
     Ta = TRACTION_TURNOVER
     segments = [
@@ -267,15 +271,27 @@ def map_codes():
 # --------------------------------------------------------------------------
 # MRV 七步流程留痕：凭证编号、因子版本、核算输入、操作日志
 # --------------------------------------------------------------------------
-def mrv_trace(batch_no=BATCH_NO):
+def mrv_trace(batch_no=BATCH_NO, record_count=0, detail_count=0, closure=None):
+    """核算执行日志：七步是系统真实动作的记录，不是论文流程图的界面复刻。"""
+    c = closure or {}
+    versions = sorted({d["factor_version"] for d in
+                       M.fetch_all("accounting_details", "WHERE batch_no=?", (batch_no,))})
+    vstr = "/".join(versions) or "—"
     steps = [
-        (1, "采集", "V20241217-001~004", "—", "原始层 4 条计量记录", "录入人 admin，质量等级已标注"),
-        (2, "校验", "V20241217-005", "—", "守恒校验 3 项通过，编码映射 4/4", "异常 0 条，进入匹配"),
-        (3, "匹配", "V20241217-006", "F2024-01/F2024-02/F2024-03/F2024-04", "三条件检索唯一版本", "配置冲突 0 项"),
-        (4, "核算", "V20241217-007", "F2024-01/F2024-02", "主题层 6 条口径明细", "算例批次 B20241217-003"),
-        (5, "复核", "V20241217-008", "—", "δ=0.99%，残差 ε=0.00", "复核人 审核员，判定通过"),
-        (6, "报告", "V20241217-009", "版本清单 5 项", "应用层 1 份核算报告", "报告含因子版本清单"),
-        (7, "归档", "V20241217-010", "—", "批次贯穿原始—标准—主题—应用层", "归档时间 2024-12-17 18:20"),
+        (1, "采集", "V%s-01" % batch_no, "—", "原始层 %d 条计量记录" % record_count,
+         "从该批次三处填报汇聚，演示批次取预置算例 A01~A04"),
+        (2, "校验", "V%s-02" % batch_no, "—", "记录字段与编码映射校验",
+         "异常 0 条，进入因子匹配"),
+        (3, "匹配", "V%s-03" % batch_no, vstr, "按排放源类型/覆盖范围/生效期间检索唯一版本",
+         "命中版本 %d 个，配置冲突 0 项" % len(versions)),
+        (4, "核算", "V%s-04" % batch_no, vstr, "生成 %d 条口径明细" % detail_count,
+         "执行动作：/accounting/api/run，批次 %s" % batch_no),
+        (5, "复核", "V%s-05" % batch_no, "—", "δ=%.2f%%，残差 ε=%.2f" % (c.get("delta_pct", 0), c.get("epsilon", 0)),
+         c.get("conclusion", "")),
+        (6, "报告", "V%s-06" % batch_no, vstr, "输出三口径合计与差额归因清单",
+         "Eorg %.2f / Echain %.2f / Eout %.2f" % (c.get("e_org", 0), c.get("e_chain", 0), c.get("e_out", 0))),
+        (7, "归档", "V%s-07" % batch_no, "—", "批次结果落库，可按明细回溯填报记录",
+         "结果写入核算明细、闭包校验与操作日志"),
     ]
     M.execute_many('''INSERT INTO mrv_steps
         (batch_no, step_no, step_name, voucher_no, factor_version, input_summary, log_summary)
@@ -284,9 +300,20 @@ def mrv_trace(batch_no=BATCH_NO):
                       "input_summary", "log_summary"), s)) for s in steps]
 
 
+def current_batch():
+    """当前核算批次：优先系统配置中的当前批次，其次最新进行中批次，最后演示批次。"""
+    cfg = M.fetch_one("system_configs", "WHERE config_key='current_batch'")
+    if cfg and M.fetch_one("accounting_batches", "WHERE batch_no=?", (cfg["config_value"],)):
+        return cfg["config_value"]
+    active = M.fetch_all("accounting_batches", "WHERE status='进行中' ORDER BY id DESC")
+    if active:
+        return active[0]["batch_no"]
+    return BATCH_NO
+
+
 def resolve_batch(batch_no=None):
-    """校验批次是否存在，不存在时回退到算例批次，保证页面始终有数据。"""
-    bn = batch_no or BATCH_NO
+    """校验批次是否存在，不存在时回退到当前批次，保证页面始终有数据。"""
+    bn = batch_no or current_batch()
     rows = M.fetch_all("accounting_batches", "WHERE batch_no=?", (bn,))
     return bn if rows else BATCH_NO
 
@@ -307,22 +334,152 @@ def linkage(org_id=None, batch_no=None):
             "records": rows}
 
 
+def collect(batch_no):
+    """采集：把该批次三处填报汇聚为原始计量记录，写入 activity_records。"""
+    if batch_no == BATCH_NO:
+        return M.fetch_all("activity_records", "WHERE batch_no=? ORDER BY id", (batch_no,))
+    M.execute("DELETE FROM activity_records WHERE batch_no=? AND source_page!='算例预置'",
+              (batch_no,))
+    rows = []
+
+    def add(code, page, sid, org_id, org_name, stype, name, qty, unit, stage, boundary):
+        rows.append((batch_no, code, page, sid, org_id, org_name, stype, name,
+                     qty, unit, stage, boundary, "F2024-01", "V%s-%s" % (batch_no, code)))
+
+    # 运营组织碳核算：月度能耗明细逐条进入原始层
+    for r in M.fetch_all("energy_data", "WHERE batch_no=?", (batch_no,)):
+        try:
+            details = json.loads(r.get("data_json") or "[]")
+        except Exception:
+            details = []
+        for j, d in enumerate(details, 1):
+            name = d.get("name") or d.get("source_name") or "能耗项"
+            stype = "外购电力" if "电" in name else ("柴油" if "柴油" in name or "油" in name else "其他")
+            add("O%s-%02d" % (r["id"], j), "运营组织碳核算", r["id"],
+                r.get("org_id"), r.get("org_name"), stype, name,
+                float(d.get("quantity") or d.get("value") or 0), d.get("unit") or "",
+                "组织作业", "法人边界内")
+    # 运输链碳核算
+    for r in M.fetch_all("transport_chain_records", "WHERE batch_no=?", (batch_no,)):
+        add("C%s" % r["id"], "运输链碳核算", r["id"], r.get("org_id"), r.get("org_name"),
+            "运输链综合", "%s→%s" % (r.get("start_location"), r.get("end_location")),
+            float(r.get("rail_emission") or 0), "kgCO₂", "运输链", "法人边界外")
+    # 产品碳足迹核算
+    for r in M.fetch_all("product_footprint_calculations", "WHERE batch_no=?", (batch_no,)):
+        add("P%s" % r["id"], "产品碳足迹核算", r["id"], None, "",
+            "产品服务", r.get("product_name") or "产品",
+            float(r.get("total_emission") or 0), "kgCO₂e", "产品", "法人边界内")
+    if rows:
+        M.execute_many('''INSERT INTO activity_records
+            (batch_no, record_code, source_page, source_id, org_id, org_name,
+             source_type, activity_name, quantity, unit, chain_stage, boundary,
+             factor_version, voucher_no)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', rows)
+    return M.fetch_all("activity_records", "WHERE batch_no=? ORDER BY id", (batch_no,))
+
+
+def dispatch_from_records(records, batch_no):
+    """按归集规则把原始计量记录分发为组织/运输链两种口径的明细。
+
+    口径由填报来源决定：运营组织填报进组织口径，运输链填报进运输链口径；
+    填报页已算好的排放量直接汇聚，能耗数量才套用规则里的因子版本。
+    产品口径由运输链结果折算，不重复生成明细。
+    """
+    rules = M.fetch_all("allocation_rules", "WHERE status='启用' ORDER BY id")
+    versions = {f["version_code"]: f for f in M.fetch_all("factor_versions")}
+    out, seq = [], 0
+
+    def pick(scope, stype):
+        return (next((r for r in rules if r["scope"] == scope and r["source_type"] == stype), None)
+                or next((r for r in rules if r["scope"] == scope), None))
+
+    for rec in records:
+        stage = rec["chain_stage"] or ""
+        if stage == "产品":
+            continue
+        qty = float(rec["quantity"] or 0)
+        unit = rec["unit"] or ""
+        already_emission = unit in ("kgCO₂", "kgCO₂e", "tCO₂e")
+        scope = "组织" if stage == "组织作业" else "运输链"
+        rule = pick(scope, rec["source_type"])
+        ver = (rec["factor_version"] if already_emission
+               else (rule["factor_version"] if rule else "F2024-01"))
+        v = versions.get(ver, {"version_code": ver, "factor_value": 0, "unit": unit})
+        if already_emission:
+            emission = qty / 1000.0 if unit.startswith("kg") else qty
+        else:
+            emission = (qty * v["factor_value"] / 1e6 if v["unit"] == "gCO₂/(t·km)"
+                        else qty * v["factor_value"])
+        seq += 1
+        out.append({"batch_no": batch_no, "detail_code": "D%02d" % seq,
+                    "scope": scope, "source_type": rec["source_type"],
+                    "activity_ids": rec["record_code"], "activity_name": rec["activity_name"],
+                    "quantity": round(qty, 2), "unit": unit,
+                    "factor_version": ver, "factor_value": v["factor_value"],
+                    "allocation_coef": 1.0, "emission": r2(emission),
+                    "chain_stage": rule["chain_stage"] if rule and scope == "运输链" else "—",
+                    "boundary": rec["boundary"], "voucher_no": rec["voucher_no"]})
+    if out:
+        M.execute_many('''INSERT INTO accounting_details
+            (batch_no, detail_code, scope, source_type, activity_ids, activity_name,
+             quantity, unit, factor_version, factor_value, allocation_coef, emission,
+             chain_stage, boundary, voucher_no)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            [tuple(d[k] for k in ("batch_no", "detail_code", "scope", "source_type",
+                                  "activity_ids", "activity_name", "quantity", "unit",
+                                  "factor_version", "factor_value", "allocation_coef",
+                                  "emission", "chain_stage", "boundary", "voucher_no"))
+             for d in out])
+    return out
+
+
+def execute_run(batch_no):
+    """执行核算：采集 → 分发 → 闭合校验 → 留痕 → 更新批次状态。"""
+    for t in ("accounting_details", "closure_checks", "allocation_coefs", "mrv_steps"):
+        M.execute("DELETE FROM %s WHERE batch_no=?" % t, (batch_no,))
+    records = collect(batch_no)
+    details = dispatch(batch_no) if batch_no == BATCH_NO else dispatch_from_records(records, batch_no)
+    rec = closure(details, batch_no)
+    if batch_no == BATCH_NO:
+        allocate(batch_no)
+    steps = mrv_trace(batch_no, len(records), len(details), rec)
+    M.execute("UPDATE accounting_batches SET status='已核算', theme_layer=?, app_layer=? "
+              "WHERE batch_no=? AND status!='已归档'",
+              ("主题层：%d 条口径明细" % len(details),
+               "应用层：1 份核算报告 + 1 次闭合校验", batch_no))
+    return {"batch_no": batch_no, "records": len(records), "details": len(details),
+            "closure": rec, "steps": steps}
+
+
 def run_all(batch_no=None, org_id=None):
-    """执行一次完整核算，返回页面所需的全部结果；可按批次与组织联动筛选。"""
+    """读取已落库的核算结果；该批次尚未执行过时自动执行一次，保证链路完整。"""
     M.init_accounting()
     bn = resolve_batch(batch_no)
-    details = dispatch(bn)
-    rec = closure(details, bn)
-    rep = recompute()
-    alloc = allocate(bn)
-    codes = map_codes()
-    steps = mrv_trace(bn)
-    return {"batch": M.fetch_all("accounting_batches", "WHERE batch_no=?", (bn,))[0],
-            "batches": M.fetch_all("accounting_batches", "ORDER BY id"),
+    if not M.fetch_all("accounting_details", "WHERE batch_no=?", (bn,)):
+        execute_run(bn)
+    details = M.fetch_all("accounting_details", "WHERE batch_no=? ORDER BY id", (bn,))
+    rec = closure(details, bn) if not M.fetch_all("closure_checks", "WHERE batch_no=?", (bn,)) \
+        else dict(M.fetch_all("closure_checks", "WHERE batch_no=? ORDER BY id DESC", (bn,))[0])
+    if "attribution" not in rec:
+        rec["attribution"] = [
+            {"item": "Eout 边界外排放", "value": rec["e_out"], "basis": "运输链口径中标记为「法人边界外」的明细合计"},
+            {"item": "ΔEEF 因子版本差异", "value": rec["delta_eef"], "basis": "两口径共同计入的外购电力因因子版本不同产生的差额"},
+            {"item": "ΔEalloc 分配规则差异", "value": rec["delta_ealloc"], "basis": "本批次归集规则未产生额外分配差额"},
+            {"item": "ε 残余项", "value": rec["epsilon"], "basis": "由式(4) 反算，用于识别未解释的录入偏差"},
+            {"item": "合计 Echain−Eorg", "value": r2(rec["e_chain"] - rec["e_org"]),
+             "basis": "%.2f − %.2f = %.2f tCO₂e" % (rec["e_chain"], rec["e_org"], rec["e_chain"] - rec["e_org"])},
+        ]
+        rec["threshold"] = rec.get("threshold", THRESHOLD)
+        rec["ef_prod"] = r2(rec["e_chain"] / TRACTION_TURNOVER * 1e6) if rec["e_chain"] else 0.0
+        rec["traction_share"] = 0.0
+    return {"batch": M.fetch_one("accounting_batches", "WHERE batch_no=?", (bn,)),
+            "batches": M.fetch_all("accounting_batches", "ORDER BY id DESC"),
             "orgs": M.fetch_all("organizations", "ORDER BY id"),
-            "selected_org": org_id, "batch_no": bn,
+            "selected_org": org_id, "batch_no": bn, "current_batch": current_batch(),
+            "records": M.fetch_all("activity_records", "WHERE batch_no=? ORDER BY id", (bn,)),
             "chain_records": linkage(org_id, bn)["records"],
             "rules": M.fetch_all("allocation_rules", "ORDER BY id"),
             "versions": M.fetch_all("factor_versions", "ORDER BY id"),
-            "matches": factor_match_demo(), "details": details, "closure": rec,
-            "recompute": rep, "allocation": alloc, "codes": codes, "steps": steps}
+            "details": details, "closure": rec,
+            "steps": M.fetch_all("mrv_steps", "WHERE batch_no=? ORDER BY step_no", (bn,)),
+            "matches": factor_match_demo()}

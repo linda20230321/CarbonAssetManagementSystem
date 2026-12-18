@@ -1595,7 +1595,8 @@ function calculateEmissions() {
         period_year: year,
         period_month: month,
         details: details,
-        total: totalEmission
+        total: totalEmission,
+        batch_no: (typeof currentBatchNo === 'function' ? currentBatchNo() : '')
     };
 
     // 保存到数据库
@@ -1632,7 +1633,8 @@ function saveEnergyDataToDB(orgId, orgName, periodType, year, month, details, to
         period_year: year,
         period_month: month,
         details: details,
-        total: totalEmission
+        total: totalEmission,
+        batch_no: (typeof currentBatchNo === 'function' ? currentBatchNo() : '')
     };
 
     fetch('/api/energy_data', {

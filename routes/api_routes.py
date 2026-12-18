@@ -579,7 +579,8 @@ def calculate_footprint():
             'quantity': quantity,
             'total_emission': total,
             'stages': stages,
-            'details': details
+            'details': details,
+            'batch_no': data.get('batch_no') or ''
         })
 
         return jsonify(result)

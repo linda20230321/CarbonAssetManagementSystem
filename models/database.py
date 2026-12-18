@@ -351,6 +351,13 @@ def init_db():
             )
         ''')
 
+        # 三处填报统一挂核算批次（兼容已有数据库）
+        for _t in ("energy_data", "product_footprint_calculations"):
+            cursor.execute("PRAGMA table_info(%s)" % _t)
+            _cols = {r[1] for r in cursor.fetchall()}
+            if "batch_no" not in _cols:
+                cursor.execute("ALTER TABLE %s ADD COLUMN batch_no TEXT" % _t)
+
         conn.commit()
 
         # 检查是否需要初始化示例数据
