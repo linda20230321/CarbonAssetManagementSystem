@@ -20,7 +20,7 @@ LIST_FIELDS = '''id, chain_type, start_location, end_location,
        road_emission, road_intensity,
        reduction_amount, reduction_rate,
        chain_transport, chain_handling, chain_storage, chain_other,
-       org_id, org_name, batch_no, activity_items, created_at'''
+       org_id, org_name, batch_no, activity_items, segments, created_at'''
 
 
 class TransportChainDAO:
@@ -95,13 +95,15 @@ class TransportChainDAO:
                     org_name TEXT,
                     batch_no TEXT,
                     activity_items TEXT,
+                    segments TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
             cursor.execute("PRAGMA table_info(transport_chain_records)")
             cols = {r[1] for r in cursor.fetchall()}
             for col, decl in (("org_id", "INTEGER"), ("org_name", "TEXT"),
-                             ("batch_no", "TEXT"), ("activity_items", "TEXT")):
+                             ("batch_no", "TEXT"), ("activity_items", "TEXT"),
+                             ("segments", "TEXT")):
                 if col not in cols:
                     cursor.execute("ALTER TABLE transport_chain_records ADD COLUMN %s %s" % (col, decl))
 
@@ -113,8 +115,8 @@ class TransportChainDAO:
                  road_emission, road_intensity, road_energy_intensity,
                  reduction_amount, reduction_rate,
                  chain_transport, chain_handling, chain_storage, chain_other,
-                 route_data, org_id, org_name, batch_no, activity_items)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 route_data, org_id, org_name, batch_no, activity_items, segments)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 data.get('chain_type', '客运'),
                 data.get('start_location', ''),
@@ -143,6 +145,7 @@ class TransportChainDAO:
                 data.get('org_name', ''),
                 data.get('batch_no') or _current_batch_or_default(),
                 json.dumps(data.get('activity_items', []), ensure_ascii=False),
+                json.dumps(data.get('segments', []), ensure_ascii=False),
             ))
             conn.commit()
             return cursor.lastrowid
@@ -161,7 +164,8 @@ class TransportChainDAO:
                     road_emission = ?, road_intensity = ?, road_energy_intensity = ?,
                     reduction_amount = ?, reduction_rate = ?,
                     chain_transport = ?, chain_handling = ?, chain_storage = ?, chain_other = ?,
-                    route_data = ?, org_id = ?, org_name = ?, batch_no = ?, activity_items = ?
+                    route_data = ?, org_id = ?, org_name = ?, batch_no = ?,
+                    activity_items = ?, segments = ?
                 WHERE id = ?
             ''', (
                 data.get('chain_type', '客运'),
@@ -191,6 +195,7 @@ class TransportChainDAO:
                 data.get('org_name', ''),
                 data.get('batch_no') or _current_batch_or_default(),
                 json.dumps(data.get('activity_items', []), ensure_ascii=False),
+                json.dumps(data.get('segments', []), ensure_ascii=False),
                 record_id
             ))
             conn.commit()

@@ -522,8 +522,36 @@
 }
 .history-table {
     width: 100%;
+    table-layout: fixed;
     font-size: 10px;
     border-collapse: collapse;
+}
+/* 批次 → 运输链记录 → 分段明细 */
+.history-table .group-row td {
+    background: #eef3f9;
+    padding: 4px 6px;
+    color: #3c4a5e;
+    border-bottom: 1px solid #dde5ef;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.history-table .grp-badge {
+    display: inline-block;
+    background: #1a73e8;
+    color: #fff;
+    border-radius: 3px;
+    padding: 0 4px;
+    font-size: 9px;
+    margin-right: 4px;
+}
+.history-table .grp-meta { margin-left: 6px; color: #6b7a8d; font-size: 9.5px; }
+.history-table .grp-actions { float: right; }
+.history-table .seg-row td.seg-no { color: #1a73e8; font-weight: 600; text-align: center; }
+.history-table .seg-row td.seg-route { color: #1a2332; font-weight: 500; }
+.history-table td.num, .history-table th.num {
+    text-align: right;
+    font-family: Consolas, monospace;
 }
 .history-table th {
     background: #f0f4f8;
@@ -804,15 +832,6 @@
                             <option value="天然气">天然气</option>
                         </select>
                     </div>
-                    <div class="form-group" id="modeGroup">
-                        <label>📦 载运方式</label>
-                        <select id="transportMode" onchange="calculateEmission()">
-                            <option value="集装箱">集装箱</option>
-                            <option value="大宗货物">大宗货物</option>
-                            <option value="商品汽车">商品汽车</option>
-                            <option value="散货">散货</option>
-                        </select>
-                    </div>
                     <div class="form-group" style="grid-column: span 2;" id="weightGroup">
                         <label id="weightLabel">⚖️ 货物重量 (吨)</label>
                         <input type="number" id="weight" value="5000" min="1" onchange="calculateEmission()">
@@ -1048,21 +1067,28 @@
                 </div>
                 <div class="history-table-wrap">
                 <table class="history-table">
+                    <colgroup>
+                        <col style="width:6%;"><col style="width:14%;"><col style="width:9%;">
+                        <col style="width:8%;"><col style="width:12%;"><col style="width:12%;">
+                        <col style="width:12%;"><col style="width:7%;"><col style="width:11%;">
+                        <col style="width:9%;">
+                    </colgroup>
                     <thead>
                         <tr>
-                            <th style="width:22px;"><input type="checkbox" id="selectAll" onchange="toggleAllHistory()"></th>
-                            <th style="width:28px;">ID</th>
-                            <th style="width:38px;">类型</th>
-                            <th>路线</th>
-                            <th style="width:38px;">距离</th>
-                            <th style="width:45px;">碳排</th>
-                            <th style="width:42px;">减排率</th>
-                            <th style="width:82px;">批次</th>
-                            <th style="width:45px;">操作</th>
+                            <th><input type="checkbox" id="selectAll" onchange="toggleAllHistory()"></th>
+                            <th>区间</th>
+                            <th>环节</th>
+                            <th class="num">距离 km</th>
+                            <th class="num">周转量</th>
+                            <th class="num">碳排 kgCO₂</th>
+                            <th class="num">减排量</th>
+                            <th class="num">减排率</th>
+                            <th>批次</th>
+                            <th>因子版本</th>
                         </tr>
                     </thead>
                     <tbody id="historyBody">
-                        <tr><td colspan="9" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>
+                        <tr><td colspan="10" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>
                     </tbody>
                 </table>
                 </div>
@@ -1176,6 +1202,14 @@ var DISTANCES = {
     '大同-长沙': 1780, '大同-太原': 280, '太原-郑州': 480, '武汉-长沙': 345
 };
 
+// 已知运输链按实际经由拆成地理区段：legs 为相邻两站间的里程
+var ROUTE_PLANS = {
+    '大同-长沙': {
+        stations: ['大同', '太原', '郑州', '武汉', '长沙'],
+        legs: [280, 480, 525, 495]
+    }
+};
+
 // ===== 客运参数 =====
 var PASSENGER_CONFIG = {
     '高速列车': {
@@ -1190,12 +1224,8 @@ var PASSENGER_CONFIG = {
     }
 };
 
-var FREIGHT_CONFIG = {
-    '集装箱': { energyIntensity: 0.030, emissionFactor: 0.5306 },
-    '大宗货物': { energyIntensity: 0.025, emissionFactor: 0.5306 },
-    '商品汽车': { energyIntensity: 0.035, emissionFactor: 0.5306 },
-    '散货': { energyIntensity: 0.028, emissionFactor: 0.5306 }
-};
+// 货运未填分环节数据时的参数估算基准（主路径由分环节填报逐条计算）
+var FREIGHT_DEFAULT = { energyIntensity: 0.030, emissionFactor: 0.5306 };
 
 var ROAD_CONFIG = { energyIntensity: 0.035, emissionFactor: 0.5306 };
 var CHAIN_FACTORS = { transport: 0.85, handling: 0.08, storage: 0.05, other: 0.02 };
@@ -1422,17 +1452,12 @@ function getConfig() {
         }
         return { type: '客运', label: '运输', energyIntensity: 0.030, emissionFactor: 0.5306, weightLabel: '旅客数量 (人)' };
     } else {
-        var mode = document.getElementById('transportMode').value;
-        var config = FREIGHT_CONFIG[mode];
-        if (config) {
-            return {
-                type: '货运', label: '货运',
-                energyIntensity: config.energyIntensity,
-                emissionFactor: config.emissionFactor,
-                weightLabel: '货物重量 (吨)'
-            };
-        }
-        return { type: '货运', label: '货运', energyIntensity: 0.030, emissionFactor: 0.5306, weightLabel: '货物重量 (吨)' };
+        return {
+            type: '货运', label: '货运',
+            energyIntensity: FREIGHT_DEFAULT.energyIntensity,
+            emissionFactor: FREIGHT_DEFAULT.emissionFactor,
+            weightLabel: '货物重量 (吨)'
+        };
     }
 }
 
@@ -1480,6 +1505,8 @@ function switchTab(type) {
 function getRoute(start, end) {
     var key = start + '-' + end;
     var rev = end + '-' + start;
+    var plan = ROUTE_PLANS[key];
+    if (plan) return plan.stations.slice();
     if (DISTANCES[key] || DISTANCES[rev]) {
         return [start, end];
     }
@@ -1499,6 +1526,30 @@ function getRoute(start, end) {
     return [start, end];
 }
 
+// ===== 分段明细：按区段里程把碳排放/减排量分摊，保存后可在历史记录逐段追溯 =====
+function buildSegments(d) {
+    var dist = d.distance || 1;
+    var stages = currentItems.length
+        ? currentItems.map(function(x) { return x.stage; }) : ['干线牵引'];
+    var versions = currentItems.length
+        ? currentItems.map(function(x) { return x.factor_version; }) : [''];
+    var reduction = Math.max(0, d.comparison.reduction);
+    return (d.segments || []).map(function(s, i) {
+        var ratio = dist > 0 ? s.distance / dist : 0;
+        return {
+            segment_no: i + 1,
+            from: s.from, to: s.to,
+            distance: s.distance,
+            stage: stages[i] || stages[stages.length - 1],
+            factor_version: versions[i] || versions[versions.length - 1],
+            turnover: s.distance * d.weight,
+            emission_kg: +(d.rail.emission * ratio).toFixed(2),
+            reduction_kg: +(reduction * ratio).toFixed(2),
+            reduction_rate: +d.comparison.rate.toFixed(2)
+        };
+    });
+}
+
 // ===== 计算 =====
 function calculateEmission() {
     try {
@@ -1510,6 +1561,7 @@ function calculateEmission() {
         var badge = document.getElementById('routeBadge');
         if (badge) badge.textContent = currentRoute.join(' → ');
 
+        var plan = ROUTE_PLANS[start + '-' + end];
         var totalDist = 0;
         var segments = [];
         for (var i = 0; i < currentRoute.length - 1; i++) {
@@ -1517,7 +1569,7 @@ function calculateEmission() {
             var t = currentRoute[i + 1];
             var key = f + '-' + t;
             var rev = t + '-' + f;
-            var d = DISTANCES[key] || DISTANCES[rev] || 500;
+            var d = (plan && plan.legs[i]) || DISTANCES[key] || DISTANCES[rev] || 500;
             totalDist = totalDist + d;
             segments.push({ from: f, to: t, distance: d });
         }
@@ -1556,7 +1608,6 @@ function calculateEmission() {
             trainType: document.getElementById('trainType') ? document.getElementById('trainType').value : '',
             seatType: document.getElementById('seatType') ? document.getElementById('seatType').value : '',
             energyType: document.getElementById('energyType') ? document.getElementById('energyType').value : '',
-            transportMode: document.getElementById('transportMode').value,
             rail: {
                 mileage: totalDist, emission: railE, intensity: railIntensity,
                 energyIntensity: config.energyIntensity, emissionFactor: config.emissionFactor,
@@ -1573,6 +1624,7 @@ function calculateEmission() {
                 total: roadE
             }
         };
+        currentData.segments = buildSegments(currentData);
 
         updateUI();
         drawMap();
@@ -1778,7 +1830,7 @@ function saveRecord() {
         train_type: document.getElementById('trainType') ? document.getElementById('trainType').value : '',
         seat_type: document.getElementById('seatType') ? document.getElementById('seatType').value : '',
         energy_type: document.getElementById('energyType') ? document.getElementById('energyType').value : '',
-        transport_mode: document.getElementById('transportMode').value,
+        transport_mode: '',
         distance: currentData.distance,
         weight: currentData.weight,
         turnover: currentData.turnover,
@@ -1796,6 +1848,7 @@ function saveRecord() {
         chain_other: currentData.rail.chainOther,
         route_data: currentRoute,
         activity_items: currentItems.slice(),
+        segments: currentData.segments || [],
         org_id: orgId ? orgId.value : null,
         org_name: orgId && orgId.selectedIndex >= 0 ? orgId.options[orgId.selectedIndex].text : '',
         batch_no: batchNo ? batchNo.value : ''
@@ -1827,9 +1880,8 @@ function loadHistory() {
     fetch('/transport_chain/api/records' + (q.length ? '?' + q.join('&') : ''))
         .then(function(response) { return response.json(); })
         .then(function(data) {
-            historyData = data;
-            var cnt = document.getElementById('linkCount');
-            if (cnt) cnt.textContent = data.length + ' 条记录';
+            // 同一批次按记录先后排列，分段明细才看得出运输链的走向
+            historyData = (data || []).sort(function(a, b) { return a.id - b.id; });
             renderHistory();
         })
         .catch(function() {
@@ -1837,35 +1889,76 @@ function loadHistory() {
         });
 }
 
-// ===== 渲染历史记录 =====
+// ===== 分段明细：一条运输链记录拆成若干地理区段 =====
+function parseSegments(record) {
+    try {
+        var s = JSON.parse(record.segments || '[]');
+        if (s && s.length) return s;
+    } catch (e) { /* 落到下方退化为单段 */ }
+    // 早期记录没有分段明细时，用记录自身作为一段，保证表格始终有内容
+    return [{
+        segment_no: 1, from: record.start_location, to: record.end_location,
+        distance: record.distance || 0,
+        stage: record.chain_type === '客运' ? '旅客运输' : '干线牵引',
+        factor_version: '', turnover: record.turnover || 0,
+        emission_kg: record.rail_emission || 0,
+        reduction_kg: record.reduction_amount || 0,
+        reduction_rate: record.reduction_rate || 0
+    }];
+}
+function num(v, d) {
+    var x = Number(v || 0);
+    return x.toLocaleString('zh-CN', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+}
+
+// ===== 渲染历史记录：批次 → 运输链记录（分组行）→ 分段明细（逐段行） =====
 function renderHistory() {
     var tbody = document.getElementById('historyBody');
     if (!historyData || historyData.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>';
         return;
     }
 
-    var html = '';
+    var html = '', totalSegs = 0;
     for (var i = 0; i < historyData.length; i++) {
         var record = historyData[i];
+        var segs = parseSegments(record);
+        totalSegs += segs.length;
         var checked = selectedHistoryIds.has(record.id) ? 'checked' : '';
-        var typeClass = record.chain_type === '客运' ? 'badge-passenger' : 'badge-freight';
-        html += '<tr>';
-        html += '<td><input type="checkbox" class="history-checkbox" data-id="' + record.id + '" ' + checked + ' onchange="toggleHistory(' + record.id + ')"></td>';
-        html += '<td>' + record.id + '</td>';
-        html += '<td><span class="badge-type ' + typeClass + '">' + record.chain_type + '</span></td>';
-        html += '<td>' + record.start_location + '→' + record.end_location + '</td>';
-        html += '<td>' + (record.distance || 0).toFixed(0) + '</td>';
-        html += '<td>' + (record.rail_emission || 0).toFixed(1) + '</td>';
-        html += '<td>' + (record.reduction_rate || 0).toFixed(1) + '%</td>';
-        html += '<td class="batch-cell">' + (record.batch_no || '—') + '</td>';
-        html += '<td>';
+        // 分组行：一条运输链记录的汇总信息，勾选/查看/删除都针对整条记录
+        html += '<tr class="group-row"><td colspan="10">';
+        html += '<input type="checkbox" class="history-checkbox" data-id="' + record.id + '" ' + checked
+              + ' onchange="toggleHistory(' + record.id + ')">';
+        html += '<span class="grp-badge">#' + record.id + '</span>';
+        html += '<b>' + record.start_location + ' → ' + record.end_location + '</b>';
+        html += '<span class="grp-meta">' + segs.length + ' 段 · ' + num(record.distance, 0) + ' km</span>';
+        html += '<span class="grp-meta">碳排 ' + num(record.rail_emission, 1)
+              + ' · 减排 ' + num(record.reduction_amount, 1) + ' kgCO₂</span>';
+        html += '<span class="grp-meta">' + (record.org_name || '') + '</span>';
+        html += '<span class="grp-actions">';
         html += '<button class="btn-icon" onclick="viewRecord(' + record.id + ')" title="查看">👁️</button>';
-        html += '<button class="btn-icon delete" onclick="deleteRecord(' + record.id + ')" title="删除">🗑️</button>';
-        html += '</td>';
-        html += '</tr>';
+        html += '<button class="btn-icon delete" onclick="deleteRecord(' + record.id + ')" title="删除整条记录">🗑️</button>';
+        html += '</span></td></tr>';
+        // 分段行：每段从哪里到哪里，及距离、周转量、碳排、减排量等
+        for (var j = 0; j < segs.length; j++) {
+            var s = segs[j];
+            html += '<tr class="seg-row">';
+            html += '<td class="seg-no">' + (s.segment_no || j + 1) + '</td>';
+            html += '<td class="seg-route">' + (s.from || '') + '→' + (s.to || '') + '</td>';
+            html += '<td>' + (s.stage || '—') + '</td>';
+            html += '<td class="num">' + num(s.distance, 0) + '</td>';
+            html += '<td class="num">' + num(s.turnover, 0) + '</td>';
+            html += '<td class="num">' + num(s.emission_kg, 1) + '</td>';
+            html += '<td class="num">' + num(s.reduction_kg, 1) + '</td>';
+            html += '<td class="num">' + num(s.reduction_rate, 1) + '%</td>';
+            html += '<td class="batch-cell">' + (record.batch_no || '—') + '</td>';
+            html += '<td>' + (s.factor_version || '—') + '</td>';
+            html += '</tr>';
+        }
     }
     tbody.innerHTML = html;
+    var cnt = document.getElementById('linkCount');
+    if (cnt) cnt.textContent = historyData.length + ' 条记录 · ' + totalSegs + ' 个分段';
 }
 
 // ===== 切换历史选择 =====
@@ -1932,6 +2025,14 @@ function viewRecord(id) {
                 }
             } else {
                 msg += '\n该记录为参数快速估算，未保存分环节填报明细';
+            }
+            var segs = parseSegments(record);
+            msg += '\n分段明细 ' + segs.length + ' 段：';
+            for (var k = 0; k < segs.length && k < 6; k++) {
+                var sg = segs[k];
+                msg += '\n  ' + (k + 1) + '. ' + sg.from + '→' + sg.to + ' | '
+                     + num(sg.distance, 0) + ' km | 碳排 ' + num(sg.emission_kg, 1)
+                     + ' | 减排 ' + num(sg.reduction_kg, 1) + ' kgCO₂';
             }
             showToast(msg, 'info');
         })
@@ -2038,6 +2139,18 @@ function exportReport() {
     content += config.weightLabel + ': ' + weight + '\n';
     content += '运输距离: ' + d.distance.toFixed(0) + ' km\n';
     content += '运输周转量: ' + d.turnover.toFixed(0) + ' t·km\n\n';
+    if (d.segments && d.segments.length) {
+        content += '-------- 分段明细 --------\n';
+        for (var si = 0; si < d.segments.length; si++) {
+            var sg = d.segments[si];
+            content += '  段' + sg.segment_no + ' | ' + sg.from + '→' + sg.to
+                + ' | ' + sg.stage + ' | ' + num(sg.distance, 0) + ' km | 周转量 '
+                + num(sg.turnover, 0) + ' t·km | 碳排 ' + num(sg.emission_kg, 1)
+                + ' kgCO₂ | 减排 ' + num(sg.reduction_kg, 1) + ' kgCO₂ ('
+                + num(sg.reduction_rate, 1) + '%) | ' + (sg.factor_version || '—') + '\n';
+        }
+        content += '\n';
+    }
     content += '碳排放来源: ' + d.source + '\n';
     if (d.items && d.items.length) {
         content += '-------- 分环节活动数据填报 --------\n';

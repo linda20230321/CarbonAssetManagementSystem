@@ -47,6 +47,7 @@ def calculate_emission():
     chain_other = data.get('chain_other', 0)
     route_data = data.get('route_data', [])
     activity_items = data.get('activity_items', [])
+    segments = data.get('segments', [])
     org_id = data.get('org_id')
     org_name = data.get('org_name', '')
     from services import accounting_service as S
@@ -79,7 +80,8 @@ def calculate_emission():
         'org_id': org_id,
         'org_name': org_name,
         'batch_no': batch_no,
-        'activity_items': activity_items
+        'activity_items': activity_items,
+        'segments': segments
     }
 
     record_id = TransportChainDAO.create(record_data)

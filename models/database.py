@@ -344,15 +344,17 @@ def init_db():
                 org_name TEXT,
                 batch_no TEXT,
                 activity_items TEXT,
+                segments TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
 
-        # 兼容已有数据库：补齐归属组织、核算批次与分环节填报明细三/四列
+        # 兼容已有数据库：补齐归属组织、核算批次、分环节填报与分段明细
         cursor.execute("PRAGMA table_info(transport_chain_records)")
         _chain_cols = {r[1] for r in cursor.fetchall()}
         for _col, _decl in (("org_id", "INTEGER"), ("org_name", "TEXT"),
-                           ("batch_no", "TEXT"), ("activity_items", "TEXT")):
+                           ("batch_no", "TEXT"), ("activity_items", "TEXT"),
+                           ("segments", "TEXT")):
             if _col not in _chain_cols:
                 cursor.execute("ALTER TABLE transport_chain_records ADD COLUMN %s %s" % (_col, _decl))
 
@@ -443,6 +445,57 @@ def init_db():
                 WHERE batch_no IS NULL OR batch_no = '' OR org_id IS NULL
             ''', (_DEMO_BATCH,))
             conn.commit()
+
+        # 演示批次补齐分段明细：一条运输链记录拆成多个地理区段，
+        # 每段带区间、距离、周转量、环节、因子版本、碳排与减排量，供历史记录表逐段追溯。
+        cursor.execute("""SELECT id, start_location, end_location, distance,
+                                 rail_emission, reduction_rate
+                          FROM transport_chain_records
+                          WHERE batch_no=? AND (segments IS NULL OR segments='')""",
+                       (_DEMO_BATCH,))
+        _pending = cursor.fetchall()
+        if _pending:
+            _WEIGHT = 5000.0
+            # 大同—长沙煤炭运输链 4 段，距离合计 1780 km，碳排合计 139610.0 kgCO₂
+            _LEGS = [("大同", "太原", 280, "干线牵引", "F2024-02"),
+                     ("太原", "郑州", 480, "枢纽装卸", "F2024-02"),
+                     ("郑州", "武汉", 525, "枢纽作业", "F2024-03"),
+                     ("武汉", "长沙", 495, "公路接驳", "F2024-04")]
+            for _rid, _s, _e, _dist, _emis, _rate in _pending:
+                _rate = _rate or 15.5
+                _k = (_rate / 100.0) / (1 - _rate / 100.0) if _rate < 100 else 0
+                _emis = float(_emis or 0)
+                if _s == '大同' and _e == '长沙':
+                    _total_d = float(sum(x[2] for x in _LEGS))
+                    _segs = []
+                    for _i, (_f, _t, _d, _stage, _ver) in enumerate(_LEGS, 1):
+                        _ek = round(_emis * _d / _total_d, 2)
+                        _segs.append({
+                            "segment_no": _i, "from": _f, "to": _t, "distance": _d,
+                            "stage": _stage, "factor_version": _ver,
+                            "turnover": _d * _WEIGHT,
+                            "emission_kg": _ek,
+                            "reduction_kg": round(_ek * _k, 2),
+                            "reduction_rate": _rate})
+                else:
+                    _d = float(_dist or 0)
+                    _segs = [{
+                        "segment_no": 1, "from": _s, "to": _e, "distance": _d,
+                        "stage": "干线牵引", "factor_version": "F2024-02",
+                        "turnover": _d * _WEIGHT,
+                        "emission_kg": round(_emis, 2),
+                        "reduction_kg": round(_emis * _k, 2),
+                        "reduction_rate": _rate}]
+                _turn = sum(x["turnover"] for x in _segs)
+                cursor.execute("""UPDATE transport_chain_records
+                    SET weight=?, turnover=?, rail_intensity=?, reduction_amount=?, segments=?
+                    WHERE id=?""",
+                    (_WEIGHT, _turn,
+                     round(_emis / _turn * 1000, 2) if _turn else 0,
+                     round(sum(x["reduction_kg"] for x in _segs), 2),
+                     json.dumps(_segs, ensure_ascii=False), _rid))
+            conn.commit()
+            print("✅ 运输链演示记录已补齐分段明细与汇总字段（%d 条）" % len(_pending))
 
 
 def init_sample_data(conn):
