@@ -12,7 +12,8 @@ class EmissionFactorDAO:
             cursor.execute('''
                 SELECT id, factor_type, category, subcategory, unit, factor_value,
                        calorific_value, carbon_content, oxidation_rate, region,
-                       coverage, product_type, data_source, effective_date, status
+                       coverage, product_type, data_source, effective_date, status,
+                       version_code
                 FROM emission_factors
                 ORDER BY id
             ''')
@@ -25,7 +26,8 @@ class EmissionFactorDAO:
             cursor.execute('''
                 SELECT id, factor_type, category, subcategory, unit, factor_value,
                        calorific_value, carbon_content, oxidation_rate, region,
-                       coverage, product_type, data_source, effective_date, status
+                       coverage, product_type, data_source, effective_date, status,
+                       version_code
                 FROM emission_factors
                 WHERE id = ?
             ''', (factor_id,))
@@ -40,8 +42,8 @@ class EmissionFactorDAO:
                 INSERT INTO emission_factors 
                 (factor_type, category, subcategory, unit, factor_value, calorific_value,
                  carbon_content, oxidation_rate, region, coverage, product_type,
-                 data_source, effective_date, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 data_source, effective_date, status, version_code)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 data.get('factor_type', ''),
                 data.get('category', ''),
@@ -56,7 +58,8 @@ class EmissionFactorDAO:
                 data.get('product_type'),
                 data.get('data_source', ''),
                 data.get('effective_date', ''),
-                data.get('status', '启用')
+                data.get('status', '启用'),
+                data.get('version_code', '')
             ))
             conn.commit()
             return cursor.lastrowid
@@ -71,7 +74,7 @@ class EmissionFactorDAO:
                     factor_value = ?, calorific_value = ?, carbon_content = ?,
                     oxidation_rate = ?, region = ?, coverage = ?, product_type = ?,
                     data_source = ?, effective_date = ?, status = ?,
-                    updated_at = CURRENT_TIMESTAMP
+                    version_code = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
             ''', (
                 data.get('factor_type', ''),
@@ -88,6 +91,7 @@ class EmissionFactorDAO:
                 data.get('data_source', ''),
                 data.get('effective_date', ''),
                 data.get('status', '启用'),
+                data.get('version_code', ''),
                 factor_id
             ))
             conn.commit()

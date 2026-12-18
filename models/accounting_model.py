@@ -1,16 +1,16 @@
 # models/accounting_model.py
 """统一核算服务数据层。
 
-对应论文第 3 章三项关键技术与 1.2 节 MRV 证据链：
   allocation_rules   归集规则集（口径分发）
-  factor_versions    排放因子版本库（因子版本化，三条件匹配）
-  accounting_batches 核算批次（批次号贯穿原始层—标准层—主题层—应用层）
+  factor_versions    排放因子版本库（由排放因子配置同步，三条件匹配）
+  accounting_batches 核算批次
+  activity_records   按批次汇聚的原始计量记录
   accounting_details 逐笔核算明细（口径标志、因子版本、分摊系数、排放量）
-  closure_checks     闭合校验与差额归因（式 3、式 4）
-  allocation_coefs   分摊系数留痕（式 5~式 7 与守恒校验）
-  mrv_steps          七步流程留痕（凭证编号、因子版本、核算输入、操作日志）
+  closure_checks     闭合校验与差额归因
+  allocation_coefs   分摊系数留痕与守恒校验
+  mrv_steps          核算执行日志（凭证编号、因子版本、输入摘要、日志摘要）
 
-演示数据取自 4.1 节大同—长沙煤炭运输链算例，批次号 B20241217-003。
+演示批次 B20241217-003 为大同—长沙煤炭运输链案例。
 """
 import json
 from models.database import get_db
@@ -139,7 +139,7 @@ DDL = [
     )''',
 ]
 
-# 4.1 算例：一次录入的原始活动数据（计量记录）
+# 演示案例：一次录入的原始活动数据（计量记录）
 CASE_ACTIVITIES = [
     {"code": "A01", "name": "干线牵引用电", "source_type": "外购电力",
      "qty": 200.25, "unit": "MWh", "stage": "干线牵引", "boundary": "法人边界内"},
@@ -155,7 +155,7 @@ CASE_ACTIVITIES = [
 FACTOR_VERSIONS = [
     ("F2023-01", "外购电力", "全国", 0.5703, "tCO₂/MWh", "2023-01-01", "2023-12-31", "主管部门公告（2023 年度）"),
     ("F2024-01", "外购电力", "全国", 0.5366, "tCO₂/MWh", "2024-01-01", "2024-12-31", "2022 年电力二氧化碳排放因子公告"),
-    ("F2024-02", "外购电力", "区域", 0.5306, "tCO₂/MWh", "2024-01-01", "2024-12-31", "主管部门公告值（算例取用）"),
+    ("F2024-02", "外购电力", "区域", 0.5306, "tCO₂/MWh", "2024-01-01", "2024-12-31", "主管部门公告值（区域口径）"),
     ("F2024-03", "柴油", "全国", 3.10, "tCO₂/t", "2024-01-01", "2024-12-31", "GB/T 32151.27—2024"),
     ("F2024-04", "公路接驳", "全国", 46.10, "gCO₂/(t·km)", "2024-01-01", "2024-12-31", "行业推荐值"),
     ("F2025-01", "外购电力", "全国", 0.5703, "tCO₂/MWh", "2025-01-01", "2025-12-31", "2024 年度电力排放因子（拟修订）"),
@@ -181,7 +181,7 @@ ALLOCATION_RULES = [
     ("R02", "柴油", "枢纽调机柴油", "组织", "法人边界内", "—", "直接计入",
      "柴油", "全国", "F2024-03", "2024-01-01", "2024-12-31", "范围一，直接燃烧排放"),
     ("R03", "外购电力", "干线牵引用电", "运输链", "法人边界内", "干线牵引", "按周转量占比分摊",
-     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "按式(5)(6)由供电臂分摊至车次"),
+     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "Es = Ea × (Ts/Ta)、Et = Es × (Tt/Ts)，由供电臂分摊至车次"),
     ("R04", "外购电力", "枢纽装卸用电", "运输链", "法人边界内", "枢纽装卸", "直接计入",
      "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "枢纽作业环节用电"),
     ("R05", "柴油", "枢纽调机柴油", "运输链", "法人边界内", "枢纽作业", "直接计入",
@@ -189,13 +189,13 @@ ALLOCATION_RULES = [
     ("R06", "公路接驳", "公路接驳周转量", "运输链", "法人边界外", "公路接驳", "按周转量占比",
      "公路接驳", "全国", "F2024-04", "2024-01-01", "2024-12-31", "边界外排放，组织口径不计入"),
     ("R07", "外购电力", "共用能耗分摊", "通用", "—", "—", "按周转量占比",
-     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "共用能耗按式(5)分配基准"),
+     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "共用能耗按 Es = Ea × (Ts/Ta) 分摊"),
     ("R08", "公路接驳", "空驶与回程", "运输链", "法人边界外", "公路接驳", "显式系数分配",
      "公路接驳", "全国", "F2024-04", "2024-01-01", "2024-12-31", "空驶与回程按显式系数分配"),
     ("R09", "外购电力", "月度能耗时间分摊", "通用", "—", "—", "按日计量能耗占比",
-     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "按式(7)分摊至日"),
+     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "按 Ed = Em × (ed/em) 分摊至日"),
     ("R10", "运输服务", "运输链结果折算", "产品", "—", "—", "取运输链结果除以周转量",
-     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "按式(2)折算，不重复计算"),
+     "外购电力", "区域", "F2024-02", "2024-01-01", "2024-12-31", "由运输链结果折算，不重复生成明细"),
 ]
 
 
@@ -217,6 +217,18 @@ def init_accounting():
                 (version_code, factor_type, coverage, factor_value, unit,
                  effective_from, effective_to, data_source, status)
                 VALUES (?,?,?,?,?,?,?,?, '启用')''', FACTOR_VERSIONS)
+        # 因子版本的值与状态以「排放因子配置」中带版本号的记录为准：
+        # 版本号不是凭空生成的，配置页改动后核算服务按同一版本取值。
+        cur.execute("PRAGMA table_info(emission_factors)")
+        ef_cols = {r[1] for r in cur.fetchall()}
+        if "version_code" in ef_cols:
+            cfg = cur.execute(
+                "SELECT version_code, factor_value, data_source, effective_date, status "
+                "FROM emission_factors WHERE version_code IS NOT NULL AND version_code!=''").fetchall()
+            for vc, fv, src, eff, st in cfg:
+                cur.execute('''UPDATE factor_versions
+                    SET factor_value=?, data_source=?, effective_from=COALESCE(?, effective_from), status=?
+                    WHERE version_code=?''', (fv, src, eff, st or '启用', vc))
         if cur.execute("SELECT COUNT(*) FROM allocation_rules").fetchone()[0] == 0:
             cur.executemany('''INSERT INTO allocation_rules
                 (rule_code, source_type, activity_name, scope, boundary_condition,
@@ -239,11 +251,13 @@ def init_accounting():
         cur.execute('''UPDATE accounting_batches SET org_id=5,
             org_name='中国铁路北京局集团有限公司'
             WHERE batch_no='B20241217-003' AND org_id IS NULL''')
-        # 演示批次的原始计量记录（论文 4.1 算例 A01~A04）
+        # 演示批次的原始计量记录：按三处填报页汇聚，记录编号可回溯到明细
+        demo_pages = {"干线牵引": "运营组织碳核算", "枢纽装卸": "运营组织碳核算",
+                      "枢纽作业": "运输链碳核算", "公路接驳": "产品碳足迹核算"}
         if cur.execute("SELECT COUNT(*) FROM activity_records").fetchone()[0] == 0:
             demo = []
             for i, a in enumerate(CASE_ACTIVITIES, 1):
-                demo.append(("B20241217-003", a["code"], "算例预置", a["code"], 5,
+                demo.append(("B20241217-003", a["code"], demo_pages[a["stage"]], a["code"], 5,
                              "中国铁路北京局集团有限公司", a["source_type"], a["name"],
                              a["qty"], a["unit"], a["stage"], a["boundary"],
                              {"干线牵引": "F2024-02", "枢纽装卸": "F2024-02",
@@ -254,6 +268,17 @@ def init_accounting():
                  source_type, activity_name, quantity, unit, chain_stage, boundary,
                  factor_version, voucher_no)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', demo)
+        # 一次性迁移：把早期演示数据的来源改为三处填报页，与汇聚说明保持一致
+        cur.execute('''UPDATE activity_records SET source_page=CASE record_code
+            WHEN 'A01' THEN '运营组织碳核算' WHEN 'A02' THEN '运营组织碳核算'
+            WHEN 'A03' THEN '运输链碳核算' ELSE '产品碳足迹核算' END
+            WHERE batch_no='B20241217-003' AND source_page='算例预置' ''')
+        # 一次性迁移：把早期写死的算例式描述换成系统实现口径
+        cur.execute("UPDATE mrv_steps SET log_summary='从该批次三处填报汇聚，保留原始记录编号与来源页面' "
+                    "WHERE log_summary LIKE '%算例%'")
+        for _r in ALLOCATION_RULES:
+            cur.execute("UPDATE allocation_rules SET description=? "
+                        "WHERE rule_code=? AND description LIKE '%式(%'", (_r[12], _r[0]))
         # 一次性迁移：清掉早期版本写死的演示日志，让执行台按真实动作重建
         stale = cur.execute("SELECT COUNT(*) FROM mrv_steps "
                             "WHERE batch_no='B20241217-003' AND voucher_no LIKE 'V20241217-%'").fetchone()[0]

@@ -4,11 +4,16 @@
 {% block page_title %}排放因子配置{% endblock %}
 
 {% block content %}
+<style>
+    /* 增加版本号列后压缩单元格内边距，保证操作列在默认视口内可见 */
+    #dataTable th { padding: 8px 3px; }
+    #dataTable td { padding: 6px 3px; }
+</style>
 <div class="page-container" style="height:100%; display:flex; flex-direction:column;">
     <div class="panel" style="flex:1; display:flex; flex-direction:column; min-height:0;">
         <div class="panel-body" style="flex:1; display:flex; gap:20px; min-height:0; padding:15px;">
             <!-- 左侧树形结构 -->
-            <div class="tree-section" style="width:280px; flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid #e1e8ed; padding-right:15px; height:100%; overflow:visible;">
+            <div class="tree-section" style="width:225px; flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid #e1e8ed; padding-right:15px; height:100%; overflow:visible;">
                 <div class="tree-header" style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:1px solid #e1e8ed; flex-shrink:0;">
                     <span class="tree-title" style="font-size:14px; font-weight:bold;">📂 排放因子分类</span>
                     <div>
@@ -52,15 +57,16 @@
                             <tr>
                                 <th width="30"><input type="checkbox" id="selectAllCheckbox" onchange="toggleAllCheckbox()"></th>
                                 <th width="40">ID</th>
-                                <th width="110">因子类型</th>
-                                <th width="90">类别</th>
-                                <th width="110">子类别</th>
+                                <th width="80">版本号</th>
+                                <th width="100">因子类型</th>
+                                <th width="80">类别</th>
+                                <th width="100">子类别</th>
                                 <th width="70">单位</th>
-                                <th width="90">排放因子值</th>
-                                <th width="140">数据来源</th>
-                                <th width="85">生效日期</th>
-                                <th width="60">状态</th>
-                                <th width="100">操作</th>
+                                <th width="85">排放因子值</th>
+                                <th width="110">数据来源</th>
+                                <th width="80">生效日期</th>
+                                <th width="55">状态</th>
+                                <th width="90">操作</th>
                             </tr>
                         </thead>
                         <tbody id="tableBody">
@@ -89,6 +95,13 @@
         <div class="modal-body" style="max-height:70vh; overflow-y:auto;">
             <form id="factorForm">
                 <input type="hidden" id="editId" value="">
+
+                <!-- 版本号 -->
+                <div class="form-group">
+                    <label>版本号</label>
+                    <input type="text" id="versionCode" class="form-control" placeholder="如 F2024-01，留空表示不纳入核算版本">
+                    <small style="color:#7f8c8d;font-size:11px;">填写版本号后，统一核算服务会按该版本号绑定因子值与生效期间；同一版本请勿重复。</small>
+                </div>
 
                 <!-- 因子类型 -->
                 <div class="form-group">

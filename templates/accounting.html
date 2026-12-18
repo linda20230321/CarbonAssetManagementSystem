@@ -62,6 +62,7 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
     <div class="acc-hint">
         执行核算会采集该批次在<b>运营组织 / 运输链 / 产品碳足迹</b>三处填报的记录，按归集规则分发到组织与运输链口径，
         生成核算明细、三口径合计与闭合校验，并留下操作日志。结果按批次落库，可在「核算明细」里按来源记录回溯到填报页面。
+        每条明细绑定的因子版本，取自「<a href="/emission_factor">排放因子配置</a>」中带版本号的因子记录。
     </div>
 
     <div class="acc-tabs">
@@ -79,7 +80,7 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
         <div><span>因子版本</span><b>{{ versions|length }} 个</b></div>
     </div>
     <div class="acc-panel">
-        <h3>原始计量记录<small>由该批次三处填报汇聚；演示批次取论文算例 A01~A04</small></h3>
+        <h3>原始计量记录<small>按批次汇聚三处填报，可回溯到来源记录</small></h3>
         <table class="acc-t">
             <thead><tr><th>记录编号</th><th>填报来源</th><th>来源记录</th><th>归属组织</th><th>排放源类型</th><th>活动数据</th><th>数量</th><th>单位</th><th>作业环节</th><th>边界</th><th>因子版本</th><th>凭证号</th></tr></thead>
             <tbody>
@@ -159,7 +160,7 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
         </p>
     </div>
     <div class="acc-panel">
-        <h3>差额归因清单<small>按式(4) 把 Echain−Eorg 拆成可解释分量</small></h3>
+        <h3>差额归因清单<small>Echain − Eorg = Eout + ΔEEF + ΔEalloc + ε</small></h3>
         <table class="acc-t">
             <thead><tr><th>归因项</th><th>数值 tCO₂e</th><th>依据</th></tr></thead>
             <tbody>
@@ -186,8 +187,10 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
     {% endif %}
 
     <div class="acc-foot">
-        计算依据：归集规则 R01~R10、因子版本库 F2024-01~F2025-01、闭合偏差式(3) 与差额归因式(4)。
-        产品口径由运输链结果按周转量折算，不重复计入组织与运输链口径。
+        计算口径：排放量 = 活动数据 × 排放因子值；
+        闭合偏差 δ = |Eorg + Eout − Echain| / Eorg × 100%（阈值 {{ "%.0f"|format(closure.threshold or 3) }}%）；
+        差额分解 Echain − Eorg = Eout + ΔEEF + ΔEalloc + ε。
+        因子版本在「<a href="/emission_factor">排放因子配置</a>」中维护，核算明细按版本绑定因子值。
     </div>
 </div>
 

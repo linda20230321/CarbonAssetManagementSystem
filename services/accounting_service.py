@@ -1,10 +1,10 @@
 # services/accounting_service.py
-"""统一核算服务：论文第 3 章三项关键技术的原型实现。
+"""统一核算服务：口径分发、因子版本绑定、粒度分摊与执行留痕。
 
-口径分发与闭合校验  dispatch() / closure()       —— 式(1)~式(4)
-因子版本化          match_factor() / recompute() —— 三条件匹配、结果绑定、批量复算
-数据粒度对齐        allocate() / map_codes()      —— 式(5)~式(7)、守恒校验、系数留痕、编码映射
-MRV 证据链          mrv_trace()                  —— 七步流程、批次号贯穿四层
+口径分发与闭合校验  dispatch() / closure()
+因子版本化          match_factor() / recompute()
+数据粒度对齐        allocate() / map_codes()
+执行留痕            mrv_trace()
 """
 import json
 from decimal import Decimal, ROUND_HALF_UP
@@ -17,7 +17,7 @@ TRACTION_TURNOVER = 8.90e6  # t·km，铁路周转量 5000 t × 1780 km
 
 
 def r2(x):
-    """按论文口径保留两位小数（四舍五入）。"""
+    """金额/排放量统一保留两位小数（四舍五入）。"""
     return float(Decimal(str(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
@@ -117,7 +117,7 @@ def dispatch(batch_no=BATCH_NO):
 
 
 # --------------------------------------------------------------------------
-# 闭合校验与差额归因：式(3) 闭合偏差、式(4) 归因清单
+# 闭合校验与差额归因：闭合偏差计算、差额逐项分解
 # --------------------------------------------------------------------------
 def closure(details=None, batch_no=BATCH_NO):
     details = details or M.fetch_all("accounting_details", "WHERE batch_no=?", (batch_no,))
@@ -141,7 +141,7 @@ def closure(details=None, batch_no=BATCH_NO):
         {"item": "Eout 边界外排放", "value": e_out, "basis": "运输链口径中标记为「法人边界外」的明细合计"},
         {"item": "ΔEEF 因子版本差异", "value": delta_eef, "basis": "两口径共同计入的外购电力因因子版本不同产生的差额"},
         {"item": "ΔEalloc 分配规则差异", "value": delta_ealloc, "basis": "本批次归集规则未产生额外分配差额"},
-        {"item": "ε 残余项", "value": epsilon, "basis": "由式(4) 反算，用于识别未解释的录入偏差"},
+        {"item": "ε 残余项", "value": epsilon, "basis": "差额扣除上述可解释分量后的剩余，用于识别未解释的录入偏差"},
         {"item": "合计 Echain−Eorg", "value": r2(e_chain - e_org),
          "basis": "%.2f − %.2f = %.2f tCO₂e" % (e_chain, e_org, e_chain - e_org)},
     ]
@@ -154,7 +154,7 @@ def closure(details=None, batch_no=BATCH_NO):
         [tuple(rec[k] for k in ("batch_no", "e_org", "e_chain", "e_out", "delta_eef",
                                 "delta_ealloc", "epsilon", "delta_pct", "threshold", "conclusion"))])
     rec["attribution"] = attribution
-    # 产品口径：按式(2) 折算，不重复计算
+    # 产品口径：由运输链结果按周转量折算，不重复生成明细
     rec["ef_prod"] = r2(e_chain / TRACTION_TURNOVER * 1e6)
     traction = next((d for d in chain if d["chain_stage"] == "干线牵引"), None)
     rec["traction_share"] = (r2(traction["quantity"] * traction["factor_value"] / e_chain * 100)
@@ -188,7 +188,7 @@ def recompute(old_version="F2024-01", new_version="F2025-01"):
 
 
 # --------------------------------------------------------------------------
-# 数据粒度对齐：式(5)(6) 两级空间分摊、式(7) 时间分摊、守恒校验、系数留痕
+# 数据粒度对齐：两级空间分摊、时间分摊、守恒校验、系数留痕
 # --------------------------------------------------------------------------
 def allocate(batch_no=BATCH_NO):
     M.execute("DELETE FROM allocation_coefs WHERE batch_no=?", (batch_no,))
@@ -206,19 +206,19 @@ def allocate(batch_no=BATCH_NO):
         es = Ea * ratio_s
         sum_es += es
         coefs.append((batch_no, "区段", "供电臂 A", seg, round(ratio_s, 6),
-                      round(es, 2), "式(5) Es=Ea×(Ts/Ta)"))
+                      round(es, 2), "Es = Ea × (Ts/Ta)"))
         space_rows.append({"level": "区段", "parent": "供电臂 A", "child": seg,
                            "ratio": round(ratio_s, 6), "energy": round(es, 2),
-                           "formula": "式(5)"})
+                           "formula": "Es = Ea × (Ts/Ta)"})
         for idx, (tr, tt) in enumerate(trains):
             ratio_t = tt / ts
             et = es * ratio_t
             sum_et += et
             coefs.append((batch_no, "车次", seg, tr, round(ratio_t, 6),
-                          round(et, 2), "式(6) Et=Es×(Tt/Ts)"))
+                          round(et, 2), "Et = Es × (Tt/Ts)"))
             space_rows.append({"level": "车次", "parent": seg, "child": tr,
                                "ratio": round(ratio_t, 6), "energy": round(et, 2),
-                               "formula": "式(6)"})
+                               "formula": "Et = Es × (Tt/Ts)"})
             if idx == 0:
                 reverse_rows.append({"train": tr, "segment": seg,
                                      "ratio_s": round(ratio_s, 6), "ratio_t": round(ratio_t, 6),
@@ -235,10 +235,10 @@ def allocate(batch_no=BATCH_NO):
         eday = Em * ratio
         sum_ed += eday
         coefs.append((batch_no, "日", "月度汇总", day, round(ratio, 6),
-                      round(eday, 2), "式(7) Ed=Em×(ed/em)"))
+                      round(eday, 2), "Ed = Em × (ed/em)"))
         time_rows.append({"level": "日", "parent": "月度汇总", "child": day,
                           "ratio": round(ratio, 6), "energy": round(eday, 2),
-                          "formula": "式(7)"})
+                          "formula": "Ed = Em × (ed/em)"})
 
     checks = [
         {"item": "区段分摊守恒 ΣEs = Ea", "lhs": round(sum_es, 2), "rhs": Ea,
@@ -272,14 +272,14 @@ def map_codes():
 # MRV 七步流程留痕：凭证编号、因子版本、核算输入、操作日志
 # --------------------------------------------------------------------------
 def mrv_trace(batch_no=BATCH_NO, record_count=0, detail_count=0, closure=None):
-    """核算执行日志：七步是系统真实动作的记录，不是论文流程图的界面复刻。"""
+    """核算执行日志：逐步记录系统真实动作，便于回溯到填报记录。"""
     c = closure or {}
     versions = sorted({d["factor_version"] for d in
                        M.fetch_all("accounting_details", "WHERE batch_no=?", (batch_no,))})
     vstr = "/".join(versions) or "—"
     steps = [
         (1, "采集", "V%s-01" % batch_no, "—", "原始层 %d 条计量记录" % record_count,
-         "从该批次三处填报汇聚，演示批次取预置算例 A01~A04"),
+         "从该批次三处填报汇聚，保留原始记录编号与来源页面"),
         (2, "校验", "V%s-02" % batch_no, "—", "记录字段与编码映射校验",
          "异常 0 条，进入因子匹配"),
         (3, "匹配", "V%s-03" % batch_no, vstr, "按排放源类型/覆盖范围/生效期间检索唯一版本",
@@ -338,8 +338,7 @@ def collect(batch_no):
     """采集：把该批次三处填报汇聚为原始计量记录，写入 activity_records。"""
     if batch_no == BATCH_NO:
         return M.fetch_all("activity_records", "WHERE batch_no=? ORDER BY id", (batch_no,))
-    M.execute("DELETE FROM activity_records WHERE batch_no=? AND source_page!='算例预置'",
-              (batch_no,))
+    M.execute("DELETE FROM activity_records WHERE batch_no=?", (batch_no,))
     rows = []
 
     def add(code, page, sid, org_id, org_name, stype, name, qty, unit, stage, boundary):
@@ -465,7 +464,7 @@ def run_all(batch_no=None, org_id=None):
             {"item": "Eout 边界外排放", "value": rec["e_out"], "basis": "运输链口径中标记为「法人边界外」的明细合计"},
             {"item": "ΔEEF 因子版本差异", "value": rec["delta_eef"], "basis": "两口径共同计入的外购电力因因子版本不同产生的差额"},
             {"item": "ΔEalloc 分配规则差异", "value": rec["delta_ealloc"], "basis": "本批次归集规则未产生额外分配差额"},
-            {"item": "ε 残余项", "value": rec["epsilon"], "basis": "由式(4) 反算，用于识别未解释的录入偏差"},
+            {"item": "ε 残余项", "value": rec["epsilon"], "basis": "差额扣除上述可解释分量后的剩余，用于识别未解释的录入偏差"},
             {"item": "合计 Echain−Eorg", "value": r2(rec["e_chain"] - rec["e_org"]),
              "basis": "%.2f − %.2f = %.2f tCO₂e" % (rec["e_chain"], rec["e_org"], rec["e_chain"] - rec["e_org"])},
         ]

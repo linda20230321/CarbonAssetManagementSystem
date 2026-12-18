@@ -7,6 +7,23 @@ from contextlib import contextmanager
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'carbon_asset.db')
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
+# 纳入版本化核算的因子记录：版本号由「排放因子配置」维护，核算服务按版本号取值。
+# 字段与 emission_factors 表一致，最后一列为 version_code。
+VERSIONED_FACTORS = [
+    ("电网区域排放因子", "全国电力", "全国电力平均", "tCO2/MWh", 0.5703, None, None, None, "全国", None, None,
+     "主管部门公告（2023 年度）", "2023-01-01", "历史", "F2023-01"),
+    ("电网区域排放因子", "全国电力", "全国电力平均", "tCO2/MWh", 0.5366, None, None, None, "全国", None, None,
+     "2022 年电力二氧化碳排放因子公告", "2024-01-01", "启用", "F2024-01"),
+    ("电网区域排放因子", "区域电力", "区域电力平均", "tCO2/MWh", 0.5306, None, None, None, "区域", None, None,
+     "主管部门公告值（区域口径）", "2024-01-01", "启用", "F2024-02"),
+    ("化石燃料排放因子", "液体燃料", "柴油", "tCO2/t", 3.10, None, None, None, "全国", None, None,
+     "GB/T 32151.27—2024", "2024-01-01", "启用", "F2024-03"),
+    ("产品碳排放因子", "运输服务", "公路接驳", "gCO2/(t·km)", 46.10, None, None, None, "全国", None, None,
+     "行业推荐值", "2024-01-01", "启用", "F2024-04"),
+    ("电网区域排放因子", "全国电力", "全国电力平均", "tCO2/MWh", 0.5703, None, None, None, "全国", None, None,
+     "2024 年度电力排放因子（拟修订）", "2025-01-01", "历史", "F2025-01"),
+]
+
 
 @contextmanager
 def get_db():
@@ -44,6 +61,7 @@ def init_db():
                 factor_value REAL, calorific_value REAL, carbon_content TEXT,
                 oxidation_rate TEXT, region TEXT, coverage TEXT, product_type TEXT,
                 data_source TEXT, effective_date TEXT, status TEXT,
+                version_code TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
@@ -358,6 +376,22 @@ def init_db():
             if "batch_no" not in _cols:
                 cursor.execute("ALTER TABLE %s ADD COLUMN batch_no TEXT" % _t)
 
+        # 排放因子版本号：核算服务按版本号绑定因子值，版本号在配置页维护
+        cursor.execute("PRAGMA table_info(emission_factors)")
+        _ef_cols = {r[1] for r in cursor.fetchall()}
+        if "version_code" not in _ef_cols:
+            cursor.execute("ALTER TABLE emission_factors ADD COLUMN version_code TEXT")
+        cursor.execute("SELECT COUNT(*) FROM emission_factors "
+                       "WHERE version_code IS NOT NULL AND version_code!=''")
+        if cursor.fetchone()[0] == 0:
+            cursor.executemany('''
+                INSERT INTO emission_factors
+                (factor_type, category, subcategory, unit, factor_value, calorific_value,
+                 carbon_content, oxidation_rate, region, coverage, product_type,
+                 data_source, effective_date, status, version_code)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', VERSIONED_FACTORS)
+
         conn.commit()
 
         # 检查是否需要初始化示例数据
@@ -521,13 +555,14 @@ def init_sample_data(conn):
         ("其他排放因子", "热力供应", "外购热力", "tCO2/GJ", 0.11, None, None, None, None, None, None, "推荐值",
          "2024-01-01", "启用"),
     ]
-    for f in sample_factors:
+    # 上面 10 条为通用因子库（无版本号），下面追加纳入核算的版本化因子
+    for f in [x if len(x) == 15 else x + ("",) for x in sample_factors] + VERSIONED_FACTORS:
         cursor.execute('''
             INSERT INTO emission_factors 
             (factor_type, category, subcategory, unit, factor_value, calorific_value, 
              carbon_content, oxidation_rate, region, coverage, product_type, 
-             data_source, effective_date, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             data_source, effective_date, status, version_code)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', f)
 
     # ============================================================

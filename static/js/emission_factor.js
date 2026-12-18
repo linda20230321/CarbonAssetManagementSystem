@@ -99,7 +99,7 @@ function renderTable(data) {
     tbody.innerHTML = '';
 
     if (!data || data.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:40px;color:#95a5a6;">暂无数据</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:40px;color:#95a5a6;">暂无数据</td></tr>';
         return;
     }
 
@@ -116,6 +116,7 @@ function renderTable(data) {
         tr.innerHTML = `
             <td><input type="checkbox" class="row-checkbox" data-id="${record.id}" ${checked}></td>
             <td>${record.id}</td>
+            <td>${record.version_code ? `<span class="status-badge status-active">${escapeHtml(record.version_code)}</span>` : '<span style="color:#b0b8c4;">—</span>'}</td>
             <td>${record.factor_type || ''}</td>
             <td>${record.category || ''}</td>
             <td style="text-align:left;padding-left:12px;">${record.subcategory || ''}</td>
@@ -461,6 +462,8 @@ function addRecord() {
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('effectiveDate').value = today;
 
+    document.getElementById('versionCode').value = '';
+
     document.getElementById('formModal').style.display = 'flex';
 }
 
@@ -489,6 +492,7 @@ function editRecord(id) {
 
             document.getElementById('unit').value = record.unit || '';
             document.getElementById('factorValue').value = record.factor_value || '';
+            document.getElementById('versionCode').value = record.version_code || '';
             document.getElementById('dataSource').value = record.data_source || '';
             document.getElementById('effectiveDate').value = record.effective_date || '';
             document.getElementById('status').value = record.status || '启用';
@@ -531,6 +535,7 @@ async function saveRecord() {
         factor_value: parseFloat(document.getElementById('factorValue').value) || 0,
         data_source: document.getElementById('dataSource').value,
         effective_date: document.getElementById('effectiveDate').value,
+        version_code: document.getElementById('versionCode').value.trim(),
         status: document.getElementById('status').value
     };
 
@@ -640,7 +645,8 @@ async function copyRecord(id) {
 
     const newRecord = {
         ...original,
-        subcategory: `复制 - ${original.subcategory}`
+        subcategory: `复制 - ${original.subcategory}`,
+        version_code: ''   // 版本号不复制，避免同一版本出现多条记录
     };
     delete newRecord.id;
 
