@@ -46,6 +46,7 @@ def calculate_emission():
     chain_storage = data.get('chain_storage', 0)
     chain_other = data.get('chain_other', 0)
     route_data = data.get('route_data', [])
+    activity_items = data.get('activity_items', [])
     org_id = data.get('org_id')
     org_name = data.get('org_name', '')
     from services import accounting_service as S
@@ -77,7 +78,8 @@ def calculate_emission():
         'route_data': route_data,
         'org_id': org_id,
         'org_name': org_name,
-        'batch_no': batch_no
+        'batch_no': batch_no,
+        'activity_items': activity_items
     }
 
     record_id = TransportChainDAO.create(record_data)
@@ -104,8 +106,13 @@ def get_meta():
             'SELECT id, org_name, org_code FROM organizations ORDER BY id').fetchall()]
         batches = [dict(r) for r in conn.execute(
             'SELECT batch_no, case_name, period, status FROM accounting_batches ORDER BY id').fetchall()]
+        # 分环节填报可选的因子版本：与排放因子配置页同一张表，版本号有明确出处
+        factors = [dict(r) for r in conn.execute(
+            "SELECT version_code, factor_type, unit, factor_value, effective_date, status "
+            "FROM emission_factors WHERE version_code IS NOT NULL AND version_code!='' "
+            "AND status='启用' ORDER BY version_code").fetchall()]
     from services import accounting_service as S
-    return jsonify({'orgs': orgs, 'batches': batches,
+    return jsonify({'orgs': orgs, 'batches': batches, 'factors': factors,
                     'default_batch': S.current_batch()})
 
 

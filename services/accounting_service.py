@@ -341,9 +341,11 @@ def collect(batch_no):
     M.execute("DELETE FROM activity_records WHERE batch_no=?", (batch_no,))
     rows = []
 
-    def add(code, page, sid, org_id, org_name, stype, name, qty, unit, stage, boundary):
+    def add(code, page, sid, org_id, org_name, stype, name, qty, unit, stage, boundary,
+            factor_version="F2024-01"):
         rows.append((batch_no, code, page, sid, org_id, org_name, stype, name,
-                     qty, unit, stage, boundary, "F2024-01", "V%s-%s" % (batch_no, code)))
+                     qty, unit, stage, boundary, factor_version,
+                     "V%s-%s" % (batch_no, code)))
 
     # 运营组织碳核算：月度能耗明细逐条进入原始层
     for r in M.fetch_all("energy_data", "WHERE batch_no=?", (batch_no,)):
@@ -358,11 +360,27 @@ def collect(batch_no):
                 r.get("org_id"), r.get("org_name"), stype, name,
                 float(d.get("quantity") or d.get("value") or 0), d.get("unit") or "",
                 "组织作业", "法人边界内")
-    # 运输链碳核算
+    # 运输链碳核算：有分环节填报时逐条汇聚，逐笔可回溯到填报行与因子版本
     for r in M.fetch_all("transport_chain_records", "WHERE batch_no=?", (batch_no,)):
-        add("C%s" % r["id"], "运输链碳核算", r["id"], r.get("org_id"), r.get("org_name"),
-            "运输链综合", "%s→%s" % (r.get("start_location"), r.get("end_location")),
-            float(r.get("rail_emission") or 0), "kgCO₂", "运输链", "法人边界外")
+        try:
+            items = json.loads(r.get("activity_items") or "[]")
+        except Exception:
+            items = []
+        if items:
+            for j, it in enumerate(items, 1):
+                add("C%s-%02d" % (r["id"], j), "运输链碳核算", r["id"],
+                    r.get("org_id"), r.get("org_name"),
+                    it.get("source_type") or "运输链综合",
+                    "%s→%s · %s" % (r.get("start_location"), r.get("end_location"),
+                                  it.get("stage") or "分项"),
+                    float(it.get("emission_kg") or 0), "kgCO₂",
+                    it.get("stage") or "运输链",
+                    it.get("boundary") or "法人边界内",
+                    it.get("factor_version") or "F2024-01")
+        else:
+            add("C%s" % r["id"], "运输链碳核算", r["id"], r.get("org_id"), r.get("org_name"),
+                "运输链综合", "%s→%s" % (r.get("start_location"), r.get("end_location")),
+                float(r.get("rail_emission") or 0), "kgCO₂", "运输链", "法人边界外")
     # 产品碳足迹核算
     for r in M.fetch_all("product_footprint_calculations", "WHERE batch_no=?", (batch_no,)):
         add("P%s" % r["id"], "产品碳足迹核算", r["id"], None, "",

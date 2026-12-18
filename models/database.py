@@ -343,14 +343,16 @@ def init_db():
                 org_id INTEGER,
                 org_name TEXT,
                 batch_no TEXT,
+                activity_items TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
 
-        # 兼容已有数据库：补齐"填报归属组织"与"核算批次"三列
+        # 兼容已有数据库：补齐归属组织、核算批次与分环节填报明细三/四列
         cursor.execute("PRAGMA table_info(transport_chain_records)")
         _chain_cols = {r[1] for r in cursor.fetchall()}
-        for _col, _decl in (("org_id", "INTEGER"), ("org_name", "TEXT"), ("batch_no", "TEXT")):
+        for _col, _decl in (("org_id", "INTEGER"), ("org_name", "TEXT"),
+                           ("batch_no", "TEXT"), ("activity_items", "TEXT")):
             if _col not in _chain_cols:
                 cursor.execute("ALTER TABLE transport_chain_records ADD COLUMN %s %s" % (_col, _decl))
 

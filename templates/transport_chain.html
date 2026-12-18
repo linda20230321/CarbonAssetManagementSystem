@@ -353,7 +353,7 @@
     box-shadow: 0 1px 3px rgba(0,0,0,0.06);
     display: flex;
     flex-direction: column;
-    min-height: 280px;
+    min-height: 180px;
 }
 .map-card .map-header {
     display: flex;
@@ -481,11 +481,16 @@
 }
 
 /* ===== 历史记录 ===== */
+/* 与地图按 1:1 分配右侧高度，记录区自带滚动，避免只露出两三条 */
 .history-section {
-    max-height: 140px;
+    flex: 1;
+    min-height: 260px;
+    max-height: none;
     overflow-y: auto;
-    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
 }
+.history-section .history-table-wrap { flex: 1; min-height: 0; overflow-y: auto; }
 .history-section::-webkit-scrollbar {
     width: 4px;
 }
@@ -586,7 +591,9 @@
     font-size: 12px;
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     animation: slideUp 0.3s ease;
-    max-width: 360px;
+    max-width: 520px;
+    white-space: pre-line;
+    line-height: 1.5;
     border-left: 4px solid #1a73e8;
 }
 .toast-success {
@@ -628,10 +635,13 @@
     }
     .right-panel {
         flex: 1;
-        min-height: 300px;
+        min-height: 520px;
     }
     .map-wrapper {
         min-height: 200px;
+    }
+    .history-section {
+        min-height: 260px;
     }
 }
 @media (max-width: 768px) {
@@ -658,6 +668,37 @@
         grid-template-columns: 1fr 1fr;
     }
 }
+/* ===== 分环节活动数据填报 ===== */
+.items-toolbar {
+    display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 6px;
+}
+.items-toolbar .btn-sm {
+    padding: 3px 8px; font-size: 10px; border-radius: 3px; cursor: pointer;
+    background: #f0f4f8; color: #5f6b7a; border: 1px solid #e2e8f0;
+}
+.items-toolbar .btn-sm:hover { background: #e8ecf0; }
+.items-toolbar .hint { margin-left: auto; font-size: 9.5px; color: #95a5a6; }
+.items-table { width: 100%; border-collapse: collapse; font-size: 10px; table-layout: fixed; }
+.items-table th {
+    background: #f0f4f8; padding: 4px 3px; text-align: left; font-weight: 600;
+    color: #1a2332; border-bottom: 1px solid #e2e8f0;
+}
+.items-table td { padding: 3px 2px; border-bottom: 1px solid #f0f2f5; }
+.items-table select, .items-table input {
+    width: 100%; padding: 3px 3px; border: 1px solid #e2e8f0;
+    border-radius: 3px; font-size: 10px; background: #fff; box-sizing: border-box;
+}
+.items-table .unit-cell { color: #5f6b7a; padding-left: 3px; }
+.items-table .em-cell { text-align: right; font-weight: 600; color: #1a73e8; white-space: nowrap; padding-right: 3px; }
+.items-table .btn-icon { padding: 0 3px; border: none; background: transparent; cursor: pointer; font-size: 11px; color: #95a5a6; }
+.items-table .btn-icon:hover { color: #ea4335; }
+.items-total {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 6px; padding: 6px 8px; background: #f4f9f6; border-radius: 4px;
+    font-size: 10.5px; color: #2c3e50;
+}
+.items-total b { color: #1e7a4c; font-size: 12px; }
+
 /* ===== 组织/批次联动与闭合校验 ===== */
 .link-bar {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
@@ -687,8 +728,8 @@
 <div class="transport-chain-page">
     <!-- ===== 子标签 ===== -->
     <div class="sub-tabs">
-        <button class="tab active" onclick="switchTab('客运')">🚄 客运</button>
-        <button class="tab" onclick="switchTab('货运')">🚛 货运</button>
+        <button class="tab" onclick="switchTab('客运')">🚄 客运</button>
+        <button class="tab active" onclick="switchTab('货运')">🚛 货运</button>
     </div>
 
     <!-- ===== 主布局 ===== -->
@@ -703,13 +744,16 @@
                     <div class="form-group">
                         <label>📍 发站</label>
                         <select id="startLocation" onchange="calculateEmission()">
+                            <option value="大同" selected>大同</option>
                             <option value="北京">北京</option>
-                            <option value="上海" selected>上海</option>
+                            <option value="上海">上海</option>
                             <option value="广州">广州</option>
                             <option value="成都">成都</option>
                             <option value="武汉">武汉</option>
                             <option value="西安">西安</option>
                             <option value="郑州">郑州</option>
+                            <option value="太原">太原</option>
+                            <option value="长沙">长沙</option>
                             <option value="沈阳">沈阳</option>
                             <option value="兰州">兰州</option>
                             <option value="乌鲁木齐">乌鲁木齐</option>
@@ -720,13 +764,16 @@
                     <div class="form-group">
                         <label>📍 到站</label>
                         <select id="endLocation" onchange="calculateEmission()">
+                            <option value="长沙" selected>长沙</option>
                             <option value="北京">北京</option>
                             <option value="上海">上海</option>
                             <option value="广州">广州</option>
                             <option value="成都">成都</option>
                             <option value="武汉">武汉</option>
-                            <option value="西安" selected>西安</option>
+                            <option value="西安">西安</option>
                             <option value="郑州">郑州</option>
+                            <option value="太原">太原</option>
+                            <option value="大同">大同</option>
                             <option value="沈阳">沈阳</option>
                             <option value="兰州">兰州</option>
                             <option value="乌鲁木齐">乌鲁木齐</option>
@@ -767,8 +814,8 @@
                         </select>
                     </div>
                     <div class="form-group" style="grid-column: span 2;" id="weightGroup">
-                        <label id="weightLabel">👥 旅客数量 (人)</label>
-                        <input type="number" id="weight" value="500" min="1" onchange="calculateEmission()">
+                        <label id="weightLabel">⚖️ 货物重量 (吨)</label>
+                        <input type="number" id="weight" value="5000" min="1" onchange="calculateEmission()">
                     </div>
                     <div class="form-group" id="orgGroup">
                         <label>🏢 填报归属组织</label>
@@ -787,11 +834,42 @@
                 </div>
             </div>
 
+            <!-- 分环节活动数据填报：碳排放由填报的分项逐条算出 -->
+            <div class="card" id="activityCard">
+                <div class="card-title">
+                    📝 分环节活动数据填报
+                    <span class="badge" id="itemsBadge">未填报，按参数估算</span>
+                </div>
+                <div class="items-toolbar">
+                    <button class="btn-sm" onclick="addItemRow()">➕ 新增一行</button>
+                    <button class="btn-sm" onclick="loadCaseItems()">📥 载入大同—长沙示例</button>
+                    <button class="btn-sm" onclick="clearItems()">🗑️ 清空</button>
+                    <span class="hint">排放量 = 活动量 × 因子值，因子版本取自「排放因子配置」</span>
+                </div>
+                <table class="items-table">
+                    <colgroup>
+                        <col style="width:70px;"><col style="width:70px;"><col style="width:58px;">
+                        <col style="width:42px;"><col style="width:100px;"><col style="width:76px;"><col style="width:20px;">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th>环节</th><th>排放源</th><th>活动量</th><th>单位</th>
+                            <th>因子版本</th><th style="text-align:right;">排放量 kgCO₂</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="itemsBody"></tbody>
+                </table>
+                <div class="items-total">
+                    <span id="itemsNote">分项合计即本条运输链的碳排放量，保存后按批次留痕、可回溯</span>
+                    <b id="itemsTotal">0.00 kgCO₂</b>
+                </div>
+            </div>
+
             <!-- 铁路碳足迹摘要 -->
             <div class="card">
                 <div class="card-title">
-                    🌿 铁路<span id="footprintLabel">运输</span>碳足迹
-                    <span class="badge" id="routeBadge">上海 → 西安</span>
+                    🌿 铁路<span id="footprintLabel">货运</span>碳足迹
+                    <span class="badge" id="routeBadge">大同 → 长沙</span>
                 </div>
                 <div class="footprint-summary">
                     <div class="item">
@@ -968,6 +1046,7 @@
                     <span>闭合校验：</span><span id="closureText">加载中…</span>
                     <a href="/accounting?view=closure" id="closureLink">查看归因清单 →</a>
                 </div>
+                <div class="history-table-wrap">
                 <table class="history-table">
                     <thead>
                         <tr>
@@ -986,6 +1065,7 @@
                         <tr><td colspan="9" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
     </div>
@@ -1056,6 +1136,7 @@ var CITY_COORDS = {
     '济南': { x: 575, y: 155 },
     '石家庄': { x: 530, y: 135 },
     '太原': { x: 490, y: 145 },
+    '大同': { x: 505, y: 108 },
     '银川': { x: 380, y: 145 },
     '南宁': { x: 440, y: 410 },
     '福州': { x: 620, y: 350 },
@@ -1074,7 +1155,8 @@ var RAILWAY_LINES = [
     {stations: ['北京', '沈阳', '长春', '哈尔滨']},
     {stations: ['上海', '南京', '武汉', '成都']},
     {stations: ['上海', '杭州', '南昌', '长沙', '贵阳', '昆明']},
-    {stations: ['北京', '呼和浩特', '兰州', '西宁', '拉萨']}
+    {stations: ['北京', '呼和浩特', '兰州', '西宁', '拉萨']},
+    {stations: ['大同', '太原', '石家庄', '北京']}
 ];
 
 // ===== 距离数据 =====
@@ -1090,7 +1172,8 @@ var DISTANCES = {
     '西安-郑州': 510, '西安-沈阳': 1830, '郑州-沈阳': 1530,
     '兰州-西安': 560, '兰州-乌鲁木齐': 1780, '兰州-拉萨': 2188,
     '乌鲁木齐-兰州': 1780, '哈尔滨-沈阳': 546, '哈尔滨-北京': 1241,
-    '拉萨-西宁': 1972, '西宁-兰州': 220
+    '拉萨-西宁': 1972, '西宁-兰州': 220,
+    '大同-长沙': 1780, '大同-太原': 280, '太原-郑州': 480, '武汉-长沙': 345
 };
 
 // ===== 客运参数 =====
@@ -1117,11 +1200,134 @@ var FREIGHT_CONFIG = {
 var ROAD_CONFIG = { energyIntensity: 0.035, emissionFactor: 0.5306 };
 var CHAIN_FACTORS = { transport: 0.85, handling: 0.08, storage: 0.05, other: 0.02 };
 
-var currentTab = '客运';
+var currentTab = '货运';
 var currentData = null;
 var currentRoute = [];
 var historyData = [];
 var selectedHistoryIds = new Set();
+
+// ===== 分环节活动数据填报 =====
+// 因子版本来自「排放因子配置」页（/transport_chain/api/meta 返回），活动量单位由因子单位的分母决定
+var FACTORS = [];
+var ITEM_STAGES = ['干线牵引', '枢纽装卸', '枢纽作业', '公路接驳'];
+var ITEM_SOURCES = ['外购电力', '柴油', '公路接驳', '其他'];
+var currentItems = [];
+var CASE_ITEMS = [
+    { stage: '干线牵引', source_type: '外购电力', quantity: 200.25, factor_version: 'F2024-02' },
+    { stage: '枢纽装卸', source_type: '外购电力', quantity: 3.00, factor_version: 'F2024-02' },
+    { stage: '枢纽作业', source_type: '柴油', quantity: 4.67, factor_version: 'F2024-03' },
+    { stage: '公路接驳', source_type: '公路接驳', quantity: 375000, factor_version: 'F2024-04' }
+];
+
+function findFactor(code) {
+    for (var i = 0; i < FACTORS.length; i++) {
+        if (FACTORS[i].version_code === code) return FACTORS[i];
+    }
+    return null;
+}
+function factorActivityUnit(f) {
+    var u = (f && f.unit) || '';
+    if (u.indexOf('gCO') === 0) return 't·km';
+    var p = u.indexOf('/');
+    return p >= 0 ? u.slice(p + 1) : '';
+}
+function itemEmissionKg(qty, f) {
+    if (!f) return 0;
+    var v = Number(f.factor_value) || 0;
+    // gCO₂/(t·km) → g → kg；其余因子为 tCO₂/单位 → t → kg
+    return ((f.unit || '').indexOf('gCO') === 0) ? qty * v / 1000 : qty * v * 1000;
+}
+function itemOptions(list, val) {
+    var s = '';
+    for (var i = 0; i < list.length; i++) {
+        s += '<option value="' + list[i] + '"' + (list[i] === val ? ' selected' : '') + '>' + list[i] + '</option>';
+    }
+    return s;
+}
+function factorOptions(val) {
+    if (!FACTORS.length) return '<option value="' + val + '">' + val + '</option>';
+    var s = '';
+    for (var i = 0; i < FACTORS.length; i++) {
+        var f = FACTORS[i];
+        s += '<option value="' + f.version_code + '"' + (f.version_code === val ? ' selected' : '') + '>'
+            + f.version_code + ' · ' + f.factor_value + '</option>';
+    }
+    return s;
+}
+function renderItems(items) {
+    var tbody = document.getElementById('itemsBody');
+    if (!tbody) return;
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        html += '<tr>'
+            + '<td><select data-f="stage" onchange="onItemChange()">' + itemOptions(ITEM_STAGES, it.stage) + '</select></td>'
+            + '<td><select data-f="source_type" onchange="onItemChange()">' + itemOptions(ITEM_SOURCES, it.source_type) + '</select></td>'
+            + '<td><input type="number" step="any" data-f="quantity" value="' + it.quantity + '" oninput="onItemChange()"></td>'
+            + '<td class="unit-cell" data-f="unit">—</td>'
+            + '<td><select data-f="factor_version" onchange="onItemChange()">' + factorOptions(it.factor_version) + '</select></td>'
+            + '<td class="em-cell" data-f="emission_kg">—</td>'
+            + '<td><button class="btn-icon" onclick="removeItemRow(' + i + ')" title="删除">✕</button></td>'
+            + '</tr>';
+    }
+    if (!html) html = '<tr><td colspan="7" style="text-align:center;color:#b0b8c4;padding:10px;">暂无分项，点「新增一行」或「载入大同—长沙示例」</td></tr>';
+    tbody.innerHTML = html;
+    recalcItems();
+}
+function recalcItems() {
+    var out = [], total = 0;
+    var trs = document.querySelectorAll('#itemsBody tr');
+    for (var i = 0; i < trs.length; i++) {
+        var row = trs[i];
+        var stageEl = row.querySelector('[data-f="stage"]');
+        if (!stageEl) continue;
+        var f = findFactor(row.querySelector('[data-f="factor_version"]').value);
+        var qty = parseFloat(row.querySelector('[data-f="quantity"]').value) || 0;
+        var unit = factorActivityUnit(f);
+        var kg = itemEmissionKg(qty, f);
+        row.querySelector('[data-f="unit"]').textContent = unit || '—';
+        row.querySelector('[data-f="emission_kg"]').textContent = kg.toFixed(2);
+        out.push({
+            stage: stageEl.value,
+            source_type: row.querySelector('[data-f="source_type"]').value,
+            quantity: qty, unit: unit,
+            factor_version: row.querySelector('[data-f="factor_version"]').value,
+            factor_value: f ? Number(f.factor_value) : 0,
+            emission_kg: kg,
+            boundary: stageEl.value === '公路接驳' ? '法人边界外' : '法人边界内'
+        });
+        total += kg;
+    }
+    currentItems = out;
+    var tot = document.getElementById('itemsTotal');
+    if (tot) tot.textContent = total.toFixed(2) + ' kgCO₂（' + (total / 1000).toFixed(2) + ' tCO₂）';
+    var badge = document.getElementById('itemsBadge');
+    if (badge) badge.textContent = out.length ? ('共 ' + out.length + ' 项 · 按填报计算') : '未填报，按参数估算';
+    return total;
+}
+function onItemChange() { recalcItems(); calculateEmission(); }
+function addItemRow() {
+    var items = currentItems.map(function(x) {
+        return { stage: x.stage, source_type: x.source_type, quantity: x.quantity,
+                 factor_version: x.factor_version };
+    });
+    items.push({ stage: '干线牵引', source_type: '外购电力', quantity: 0, factor_version: FACTORS.length ? FACTORS[0].version_code : 'F2024-02' });
+    renderItems(items);
+    calculateEmission();
+}
+function removeItemRow(idx) {
+    var items = currentItems.filter(function(x, i) { return i !== idx; }).map(function(x) {
+        return { stage: x.stage, source_type: x.source_type, quantity: x.quantity,
+                 factor_version: x.factor_version };
+    });
+    renderItems(items);
+    calculateEmission();
+}
+function clearItems() { renderItems([]); calculateEmission(); }
+function loadCaseItems() {
+    renderItems(CASE_ITEMS.map(function(x) { return Object.assign({}, x); }));
+    calculateEmission();
+}
 
 // ===== 组织 / 批次联动 =====
 // linkOrg、linkBatch 由下拉或 URL 参数确定，用来筛选历史记录并定位闭合校验结果
@@ -1133,6 +1339,7 @@ function loadMeta() {
         .then(function(r) { return r.json(); })
         .then(function(m) {
             var orgs = m.orgs || [], batches = m.batches || [];
+            FACTORS = m.factors || [];
             var defOrg = linkOrg || (orgs.length ? '5' : '');
             var defBatch = linkBatch || m.default_batch || (batches.length ? batches[0].batch_no : '');
             var orgOpts = '', batchOpts = '';
@@ -1254,6 +1461,8 @@ function switchTab(type) {
         document.getElementById('footprintLabel').textContent = '运输';
         document.getElementById('railLabel').textContent = '运输';
         document.getElementById('roadLabel').textContent = '运输';
+        // 客运按席位参数估算，不使用货运的分环节活动数据
+        renderItems([]);
     } else {
         if (trainGroup) trainGroup.style.display = 'none';
         if (seatGroup) seatGroup.style.display = 'none';
@@ -1262,6 +1471,7 @@ function switchTab(type) {
         document.getElementById('footprintLabel').textContent = '货运';
         document.getElementById('railLabel').textContent = '货运';
         document.getElementById('roadLabel').textContent = '运输';
+        if (!currentItems.length) loadCaseItems();
     }
     calculateEmission();
 }
@@ -1314,17 +1524,34 @@ function calculateEmission() {
 
         var config = getConfig();
         var turnover = totalDist * weight;
-        var railE = turnover * config.energyIntensity * config.emissionFactor;
-        var railIntensity = config.energyIntensity * config.emissionFactor * 1000;
         var roadE = turnover * ROAD_CONFIG.energyIntensity * ROAD_CONFIG.emissionFactor;
         var roadIntensity = ROAD_CONFIG.energyIntensity * ROAD_CONFIG.emissionFactor * 1000;
 
-        var chainTransport = railE * CHAIN_FACTORS.transport;
-        var chainHandling = railE * CHAIN_FACTORS.handling;
-        var chainStorage = railE * CHAIN_FACTORS.storage;
-        var chainOther = railE * CHAIN_FACTORS.other;
+        // 碳排放优先由分环节填报逐条算出：排放量 = 活动量 × 该因子版本的因子值
+        // 未填报分项时退回参数快速估算，保证页面始终有结果
+        var itemsTotal = recalcItems();
+        var useItems = currentItems.length > 0 && itemsTotal > 0;
+        var railE = useItems ? itemsTotal : turnover * config.energyIntensity * config.emissionFactor;
+        var railIntensity = turnover > 0 ? railE / turnover * 1000 : 0;
+
+        var chainTransport = 0, chainHandling = 0, chainStorage = 0, chainOther = 0;
+        if (useItems) {
+            for (var k = 0; k < currentItems.length; k++) {
+                var it = currentItems[k];
+                if (it.stage === '干线牵引') chainTransport += it.emission_kg;
+                else if (it.stage === '枢纽装卸') chainHandling += it.emission_kg;
+                else chainOther += it.emission_kg;   // 枢纽作业、公路接驳等归入其他环节
+            }
+        } else {
+            chainTransport = railE * CHAIN_FACTORS.transport;
+            chainHandling = railE * CHAIN_FACTORS.handling;
+            chainStorage = railE * CHAIN_FACTORS.storage;
+            chainOther = railE * CHAIN_FACTORS.other;
+        }
 
         currentData = {
+            source: useItems ? '分环节填报' : '参数估算',
+            items: currentItems.slice(),
             distance: totalDist, weight: weight, turnover: turnover, segments: segments,
             trainType: document.getElementById('trainType') ? document.getElementById('trainType').value : '',
             seatType: document.getElementById('seatType') ? document.getElementById('seatType').value : '',
@@ -1500,8 +1727,10 @@ function updateUI() {
     document.getElementById('summaryEmission').textContent = d.rail.emission.toFixed(1);
     document.getElementById('summaryIntensity').textContent = d.rail.intensity.toFixed(2);
 
-    document.getElementById('railEnergyIntensity').textContent = d.rail.energyIntensity.toFixed(3) + ' kWh/t·km';
-    document.getElementById('railEmissionFactor').textContent = d.rail.emissionFactor.toFixed(4) + ' kgCO₂/kWh';
+    document.getElementById('railEnergyIntensity').textContent =
+        d.source === '分环节填报' ? '按分项填报' : d.rail.energyIntensity.toFixed(3) + ' kWh/t·km';
+    document.getElementById('railEmissionFactor').textContent =
+        d.source === '分环节填报' ? '按因子版本取值' : d.rail.emissionFactor.toFixed(4) + ' kgCO₂/kWh';
     document.getElementById('railTurnover').textContent = d.turnover.toFixed(0) + ' t·km';
     document.getElementById('railEmission').textContent = d.rail.emission.toFixed(2) + ' kgCO₂';
     document.getElementById('railIntensity').textContent = d.rail.intensity.toFixed(2) + ' gCO₂/t·km';
@@ -1521,6 +1750,8 @@ function updateUI() {
     document.getElementById('reductionRate').textContent = d.comparison.rate.toFixed(1);
     document.getElementById('evalTotal').textContent = d.comparison.total.toFixed(1);
 
+    var src = document.getElementById('routeBadge');
+    if (src && currentRoute.length) src.textContent = currentRoute.join(' → ') + ' · ' + d.source;
     var badge = document.getElementById('evalBadge');
     var r = d.comparison.rate;
     if (badge) {
@@ -1564,6 +1795,7 @@ function saveRecord() {
         chain_storage: currentData.rail.chainStorage,
         chain_other: currentData.rail.chainOther,
         route_data: currentRoute,
+        activity_items: currentItems.slice(),
         org_id: orgId ? orgId.value : null,
         org_name: orgId && orgId.selectedIndex >= 0 ? orgId.options[orgId.selectedIndex].text : '',
         batch_no: batchNo ? batchNo.value : ''
@@ -1674,9 +1906,34 @@ function viewRecord(id) {
     fetch('/transport_chain/api/records/' + id)
         .then(function(response) { return response.json(); })
         .then(function(record) {
-            if (record.id) {
-                showToast('📋 记录ID: ' + record.id + ' | ' + record.start_location + '→' + record.end_location + ' | 碳排: ' + (record.rail_emission || 0).toFixed(1) + 'kg', 'info');
+            if (!record.id) return;
+            var items = [];
+            try { items = JSON.parse(record.activity_items || '[]'); } catch (e) { items = []; }
+            var msg = '📋 记录 ' + record.id + ' | ' + record.start_location + ' → ' + record.end_location
+                + ' | 碳排放 ' + Number(record.rail_emission || 0).toFixed(2) + ' kgCO₂';
+            if (items.length) {
+                var sl = document.getElementById('startLocation');
+                var el = document.getElementById('endLocation');
+                if (sl && sl.querySelector('option[value="' + record.start_location + '"]')) sl.value = record.start_location;
+                if (el && el.querySelector('option[value="' + record.end_location + '"]')) el.value = record.end_location;
+                if (record.chain_type) switchTab(record.chain_type);
+                if (record.weight) document.getElementById('weight').value = record.weight;
+                renderItems(items.map(function(x) {
+                    return { stage: x.stage, source_type: x.source_type, quantity: x.quantity,
+                             factor_version: x.factor_version };
+                }));
+                calculateEmission();
+                msg += '\n分环节填报 ' + items.length + ' 项，已载入左侧填报区：';
+                for (var i = 0; i < items.length; i++) {
+                    var it = items[i];
+                    msg += '\n· ' + it.stage + '：' + it.quantity + ' ' + it.unit + ' × '
+                        + it.factor_version + ' ' + (it.factor_value || '') + ' = '
+                        + Number(it.emission_kg || 0).toFixed(2) + ' kgCO₂';
+                }
+            } else {
+                msg += '\n该记录为参数快速估算，未保存分环节填报明细';
             }
+            showToast(msg, 'info');
         })
         .catch(function() {
             showToast('加载记录失败', 'error');
@@ -1781,6 +2038,16 @@ function exportReport() {
     content += config.weightLabel + ': ' + weight + '\n';
     content += '运输距离: ' + d.distance.toFixed(0) + ' km\n';
     content += '运输周转量: ' + d.turnover.toFixed(0) + ' t·km\n\n';
+    content += '碳排放来源: ' + d.source + '\n';
+    if (d.items && d.items.length) {
+        content += '-------- 分环节活动数据填报 --------\n';
+        for (var k = 0; k < d.items.length; k++) {
+            var it = d.items[k];
+            content += '  ' + it.stage + ' | ' + it.source_type + ' | ' + it.quantity + ' ' + it.unit
+                + ' | ' + it.factor_version + ' ' + it.factor_value + ' | ' + it.emission_kg.toFixed(2) + ' kgCO₂\n';
+        }
+        content += '  分项合计: ' + d.rail.emission.toFixed(2) + ' kgCO₂\n\n';
+    }
     content += '-------- 铁路运输 --------\n';
     content += '能耗强度: ' + d.rail.energyIntensity.toFixed(3) + ' kWh/t·km\n';
     content += '碳排放因子: ' + d.rail.emissionFactor.toFixed(4) + ' kgCO₂/kWh\n';
@@ -1828,9 +2095,11 @@ function showToast(msg, type) {
 
 // ===== 初始化 =====
 document.addEventListener('DOMContentLoaded', function() {
-    switchTab('客运');
+    loadCaseItems();          // 默认载入大同—长沙煤炭运输链的 4 项分环节填报
+    switchTab('货运');
     setTimeout(function() {
         loadMeta().then(function() {
+            renderItems(currentItems);   // 因子版本下拉带上配置页的因子值后重建
             calculateEmission();
             loadHistory();
             loadClosure();
@@ -1854,6 +2123,11 @@ window.batchDeleteHistory = batchDeleteHistory;
 window.toggleHistory = toggleHistory;
 window.toggleAllHistory = toggleAllHistory;
 window.exportReport = exportReport;
+window.addItemRow = addItemRow;
+window.removeItemRow = removeItemRow;
+window.clearItems = clearItems;
+window.loadCaseItems = loadCaseItems;
+window.onItemChange = onItemChange;
 window.showToast = showToast;
 </script>
 {% endblock %}
