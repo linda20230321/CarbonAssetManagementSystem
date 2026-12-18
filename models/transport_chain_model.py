@@ -3,29 +3,40 @@ import sqlite3
 import json
 from models.database import get_db
 
+DEFAULT_BATCH_NO = 'B20241217-003'
+
+# 列表查询与单条查询的共同字段（含填报归属组织与核算批次）
+LIST_FIELDS = '''id, chain_type, start_location, end_location,
+       train_type, seat_type, energy_type, transport_mode,
+       distance, weight, turnover,
+       rail_emission, rail_intensity, rail_energy_intensity,
+       road_emission, road_intensity,
+       reduction_amount, reduction_rate,
+       chain_transport, chain_handling, chain_storage, chain_other,
+       org_id, org_name, batch_no, created_at'''
+
 
 class TransportChainDAO:
     """运输链数据访问对象"""
 
     @staticmethod
-    def get_all():
-        """获取所有运输链记录"""
+    def get_all(org_id=None, batch_no=None):
+        """获取运输链记录，可按填报归属组织与核算批次筛选。"""
+        where, args = [], []
+        if org_id not in (None, '', 'all'):
+            where.append('org_id = ?')
+            args.append(org_id)
+        if batch_no not in (None, '', 'all'):
+            where.append('batch_no = ?')
+            args.append(batch_no)
+        sql = 'SELECT %s FROM transport_chain_records' % LIST_FIELDS
+        if where:
+            sql += ' WHERE ' + ' AND '.join(where)
+        sql += ' ORDER BY created_at DESC, id DESC'
         with get_db() as conn:
             cursor = conn.cursor()
-            cursor.execute('''
-                SELECT id, chain_type, start_location, end_location, 
-                       train_type, seat_type, energy_type, transport_mode,
-                       distance, weight, turnover, 
-                       rail_emission, rail_intensity, rail_energy_intensity,
-                       road_emission, road_intensity,
-                       reduction_amount, reduction_rate,
-                       chain_transport, chain_handling, chain_storage, chain_other,
-                       created_at
-                FROM transport_chain_records
-                ORDER BY created_at DESC
-            ''')
-            rows = cursor.fetchall()
-            return [dict(row) for row in rows]
+            cursor.execute(sql, args)
+            return [dict(row) for row in cursor.fetchall()]
 
     @staticmethod
     def get_by_id(record_id):
@@ -33,17 +44,10 @@ class TransportChainDAO:
         with get_db() as conn:
             cursor = conn.cursor()
             cursor.execute('''
-                SELECT id, chain_type, start_location, end_location, 
-                       train_type, seat_type, energy_type, transport_mode,
-                       distance, weight, turnover, 
-                       rail_emission, rail_intensity, rail_energy_intensity,
-                       road_emission, road_intensity,
-                       reduction_amount, reduction_rate,
-                       chain_transport, chain_handling, chain_storage, chain_other,
-                       route_data, created_at
+                SELECT %s, route_data
                 FROM transport_chain_records
                 WHERE id = ?
-            ''', (record_id,))
+            ''' % LIST_FIELDS, (record_id,))
             row = cursor.fetchone()
             return dict(row) if row else None
 
@@ -80,20 +84,28 @@ class TransportChainDAO:
                     chain_storage REAL,
                     chain_other REAL,
                     route_data TEXT,
+                    org_id INTEGER,
+                    org_name TEXT,
+                    batch_no TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cursor.execute("PRAGMA table_info(transport_chain_records)")
+            cols = {r[1] for r in cursor.fetchall()}
+            for col, decl in (("org_id", "INTEGER"), ("org_name", "TEXT"), ("batch_no", "TEXT")):
+                if col not in cols:
+                    cursor.execute("ALTER TABLE transport_chain_records ADD COLUMN %s %s" % (col, decl))
 
             cursor.execute('''
-                INSERT INTO transport_chain_records 
-                (chain_type, start_location, end_location, train_type, seat_type, 
+                INSERT INTO transport_chain_records
+                (chain_type, start_location, end_location, train_type, seat_type,
                  energy_type, transport_mode, distance, weight, turnover,
                  rail_emission, rail_intensity, rail_energy_intensity,
                  road_emission, road_intensity, road_energy_intensity,
                  reduction_amount, reduction_rate,
                  chain_transport, chain_handling, chain_storage, chain_other,
-                 route_data)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 route_data, org_id, org_name, batch_no)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 data.get('chain_type', '客运'),
                 data.get('start_location', ''),
@@ -117,7 +129,10 @@ class TransportChainDAO:
                 data.get('chain_handling', 0),
                 data.get('chain_storage', 0),
                 data.get('chain_other', 0),
-                json.dumps(data.get('route_data', []))
+                json.dumps(data.get('route_data', [])),
+                data.get('org_id'),
+                data.get('org_name', ''),
+                data.get('batch_no') or DEFAULT_BATCH_NO,
             ))
             conn.commit()
             return cursor.lastrowid
@@ -128,7 +143,7 @@ class TransportChainDAO:
         with get_db() as conn:
             cursor = conn.cursor()
             cursor.execute('''
-                UPDATE transport_chain_records 
+                UPDATE transport_chain_records
                 SET chain_type = ?, start_location = ?, end_location = ?,
                     train_type = ?, seat_type = ?, energy_type = ?, transport_mode = ?,
                     distance = ?, weight = ?, turnover = ?,
@@ -136,7 +151,7 @@ class TransportChainDAO:
                     road_emission = ?, road_intensity = ?, road_energy_intensity = ?,
                     reduction_amount = ?, reduction_rate = ?,
                     chain_transport = ?, chain_handling = ?, chain_storage = ?, chain_other = ?,
-                    route_data = ?
+                    route_data = ?, org_id = ?, org_name = ?, batch_no = ?
                 WHERE id = ?
             ''', (
                 data.get('chain_type', '客运'),
@@ -162,6 +177,9 @@ class TransportChainDAO:
                 data.get('chain_storage', 0),
                 data.get('chain_other', 0),
                 json.dumps(data.get('route_data', [])),
+                data.get('org_id'),
+                data.get('org_name', ''),
+                data.get('batch_no') or DEFAULT_BATCH_NO,
                 record_id
             ))
             conn.commit()

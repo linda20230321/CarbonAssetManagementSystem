@@ -34,6 +34,10 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
 .pill.b{background:#eaf2f8;color:#2980b9;}
 .pill.g{background:#eafaf1;color:#27ae60;}
 .pill.o{background:#fef5e7;color:#d68910;}
+.acc-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f4f9f6;border:1px solid #d9ebe1;border-radius:5px;padding:5px 10px;font-size:11.5px;color:#2c3e50;}
+.acc-filter label{font-size:11px;color:#5d6d7e;}
+.acc-filter select{padding:3px 7px;border:1px solid #cfdfd6;border-radius:3px;font-size:11.5px;background:#fff;}
+.acc-filter span{color:#5d6d7e;}
 </style>
 
 <div class="page-container acc-wrap">
@@ -45,9 +49,28 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
         <span>{{ batch.theme_layer }}</span><span>{{ batch.app_layer }}</span>
     </div>
 
+    <form class="acc-filter" method="get" action="/accounting">
+        <input type="hidden" name="view" value="{{ view }}">
+        <label>核算批次</label>
+        <select name="batch" onchange="this.form.submit()">
+            {% for b in batches %}
+            <option value="{{ b.batch_no }}" {% if b.batch_no == batch_no %}selected{% endif %}>{{ b.batch_no }} · {{ b.case_name }}</option>
+            {% endfor %}
+        </select>
+        <label>填报归属组织</label>
+        <select name="org_id" onchange="this.form.submit()">
+            <option value="">全部组织</option>
+            {% for o in orgs %}
+            <option value="{{ o.id }}" {% if selected_org|string == o.id|string %}selected{% endif %}>{{ o.org_name }}</option>
+            {% endfor %}
+        </select>
+        <span class="pill g">关联运输链记录 {{ chain_records|length }} 条</span>
+        <span>闭合校验与归因按所选批次同步生效</span>
+    </form>
+
     <div class="acc-tabs">
         {% for k, v in views.items() %}
-        <a href="/accounting?view={{ k }}" class="{% if k == view %}on{% endif %}">{{ v }}</a>
+        <a href="/accounting?view={{ k }}&batch={{ batch_no }}{% if selected_org %}&org_id={{ selected_org }}{% endif %}" class="{% if k == view %}on{% endif %}">{{ v }}</a>
         {% endfor %}
     </div>
 
@@ -126,6 +149,24 @@ table.acc-t td.num{text-align:right;font-family:Consolas,monospace;}
         <div><span>δ 闭合偏差 式(3)</span><b>{{ "%.2f"|format(closure.delta_pct) }}%</b></div>
         <div><span>工程阈值</span><b>{{ "%.0f"|format(closure.threshold) }}%</b></div>
         <div class="ok"><span>ε 残差</span><b>{{ "%.2f"|format(closure.epsilon) }}</b></div>
+    </div>
+    <div class="acc-panel acc-scroll">
+        <h3>本批次关联运输链记录<small>按填报归属组织与核算批次筛选，与本次闭合校验同批次</small></h3>
+        <table class="acc-t">
+            <thead><tr><th>ID</th><th>归属组织</th><th>路线</th><th>距离 km</th><th>铁路排放 kgCO₂</th><th>减排率 %</th><th>核算批次</th></tr></thead>
+            <tbody>
+            {% for r in chain_records %}
+            <tr><td class="num">{{ r.id }}</td><td>{{ r.org_name or '—' }}</td>
+                <td>{{ r.start_location }}→{{ r.end_location }}</td>
+                <td class="num">{{ "%.0f"|format(r.distance or 0) }}</td>
+                <td class="num">{{ "%.1f"|format(r.rail_emission or 0) }}</td>
+                <td class="num">{{ "%.1f"|format(r.reduction_rate or 0) }}</td>
+                <td>{{ r.batch_no }}</td></tr>
+            {% else %}
+            <tr><td colspan="7">当前组织与批次下暂无运输链记录</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
     </div>
     <div class="acc-panel">
         <h3>差额归因清单 式(4)<small>Echain−Eorg = Eout + ΔEEF + ΔEalloc + ε</small></h3>

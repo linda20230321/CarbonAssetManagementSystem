@@ -658,6 +658,30 @@
         grid-template-columns: 1fr 1fr;
     }
 }
+/* ===== 组织/批次联动与闭合校验 ===== */
+.link-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: #f4f9f6; border: 1px solid #d9ebe1; border-radius: 5px;
+    padding: 6px 8px; margin-bottom: 6px; font-size: 11px; color: #2c3e50;
+}
+.link-bar label { font-size: 10px; color: #5d6d7e; }
+.link-bar select {
+    padding: 2px 6px; border: 1px solid #cfdfd6; border-radius: 3px;
+    font-size: 11px; background: #fff; max-width: 210px;
+}
+.link-bar .tag {
+    background: #e8f5ee; color: #1e7a4c; padding: 2px 7px;
+    border-radius: 8px; font-size: 10px;
+}
+.closure-box {
+    display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3px solid #27ae60;
+    border-radius: 4px; padding: 6px 9px; margin-bottom: 6px; font-size: 10.5px;
+}
+.closure-box b { color: #12432f; font-size: 12px; }
+.closure-box .ok { color: #1e7a4c; font-weight: 600; }
+.closure-box a { color: #1a73e8; text-decoration: none; }
+.history-table td.batch-cell { font-family: Consolas, monospace; font-size: 9.5px; color: #5d6d7e; }
 </style>
 
 <div class="transport-chain-page">
@@ -745,6 +769,14 @@
                     <div class="form-group" style="grid-column: span 2;" id="weightGroup">
                         <label id="weightLabel">👥 旅客数量 (人)</label>
                         <input type="number" id="weight" value="500" min="1" onchange="calculateEmission()">
+                    </div>
+                    <div class="form-group" id="orgGroup">
+                        <label>🏢 填报归属组织</label>
+                        <select id="orgId" onchange="onLinkChange(this)"></select>
+                    </div>
+                    <div class="form-group" id="batchGroup">
+                        <label>🗂️ 核算批次</label>
+                        <select id="batchNo" onchange="onLinkChange(this)"></select>
                     </div>
                     <div class="form-actions">
                         <button class="btn btn-primary" onclick="calculateEmission()">🔍 查询</button>
@@ -925,6 +957,17 @@
                         <button class="btn-sm btn-danger" onclick="batchDeleteHistory()" style="background:#ea4335;color:#fff;">🗑️</button>
                     </div>
                 </div>
+                <div class="link-bar">
+                    <label>归属组织</label>
+                    <select id="filterOrg" onchange="onLinkChange(this)"></select>
+                    <label>核算批次</label>
+                    <select id="filterBatch" onchange="onLinkChange(this)"></select>
+                    <span class="tag" id="linkCount">— 条记录</span>
+                </div>
+                <div class="closure-box" id="closureBox">
+                    <span>闭合校验：</span><span id="closureText">加载中…</span>
+                    <a href="/accounting?view=closure" id="closureLink">查看归因清单 →</a>
+                </div>
                 <table class="history-table">
                     <thead>
                         <tr>
@@ -935,11 +978,12 @@
                             <th style="width:38px;">距离</th>
                             <th style="width:45px;">碳排</th>
                             <th style="width:42px;">减排率</th>
+                            <th style="width:82px;">批次</th>
                             <th style="width:45px;">操作</th>
                         </tr>
                     </thead>
                     <tbody id="historyBody">
-                        <tr><td colspan="8" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>
+                        <tr><td colspan="9" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -1078,6 +1122,82 @@ var currentData = null;
 var currentRoute = [];
 var historyData = [];
 var selectedHistoryIds = new Set();
+
+// ===== 组织 / 批次联动 =====
+// linkOrg、linkBatch 由下拉或 URL 参数确定，用来筛选历史记录并定位闭合校验结果
+var linkOrg = '{{ selected_org }}';
+var linkBatch = '{{ selected_batch }}';
+
+function loadMeta() {
+    return fetch('/transport_chain/api/meta')
+        .then(function(r) { return r.json(); })
+        .then(function(m) {
+            var orgs = m.orgs || [], batches = m.batches || [];
+            var defOrg = linkOrg || (orgs.length ? '5' : '');
+            var defBatch = linkBatch || m.default_batch || (batches.length ? batches[0].batch_no : '');
+            var orgOpts = '', batchOpts = '';
+            for (var i = 0; i < orgs.length; i++) {
+                var o = orgs[i];
+                orgOpts += '<option value="' + o.id + '"' + (String(o.id) === String(defOrg) ? ' selected' : '') + '>' + o.org_name + '</option>';
+            }
+            for (var j = 0; j < batches.length; j++) {
+                var b = batches[j];
+                batchOpts += '<option value="' + b.batch_no + '"' + (b.batch_no === defBatch ? ' selected' : '') + '>' + b.batch_no + ' · ' + b.case_name + '</option>';
+            }
+            var oi = document.getElementById('orgId');
+            var bn = document.getElementById('batchNo');
+            var fo = document.getElementById('filterOrg');
+            var fb = document.getElementById('filterBatch');
+            if (oi) { oi.innerHTML = orgOpts; if (defOrg) oi.value = String(defOrg); }
+            if (bn) { bn.innerHTML = batchOpts; if (defBatch) bn.value = defBatch; }
+            if (fo) { fo.innerHTML = '<option value="">全部组织</option>' + orgOpts; if (defOrg) fo.value = String(defOrg); }
+            if (fb) { fb.innerHTML = '<option value="">全部批次</option>' + batchOpts; if (defBatch) fb.value = defBatch; }
+            linkOrg = defOrg;
+            linkBatch = defBatch;
+        })
+        .catch(function() { /* 下拉留空时不影响原有查询与保存功能 */ });
+}
+
+function onLinkChange(src) {
+    var oi = document.getElementById('orgId'), bn = document.getElementById('batchNo');
+    var fo = document.getElementById('filterOrg'), fb = document.getElementById('filterBatch');
+    if (src === oi && fo) fo.value = oi.value;
+    if (src === bn && fb) fb.value = bn.value;
+    if (src === fo && oi) oi.value = fo.value;
+    if (src === fb && bn) bn.value = fb.value;
+    linkOrg = fo ? fo.value : (oi ? oi.value : '');
+    linkBatch = fb ? fb.value : (bn ? bn.value : '');
+    loadHistory();
+    loadClosure();
+    try {
+        var u = new URL(window.location.href);
+        if (linkOrg) u.searchParams.set('org_id', linkOrg); else u.searchParams.delete('org_id');
+        if (linkBatch) u.searchParams.set('batch', linkBatch); else u.searchParams.delete('batch');
+        window.history.replaceState(null, '', u.toString());
+    } catch (e) { /* 浏览器不支持时忽略 */ }
+}
+
+function loadClosure() {
+    var box = document.getElementById('closureText');
+    var link = document.getElementById('closureLink');
+    var q = linkBatch ? '?batch=' + encodeURIComponent(linkBatch) : '';
+    fetch('/accounting/api/closure' + q)
+        .then(function(r) { return r.json(); })
+        .then(function(c) {
+            if (box) {
+                box.innerHTML = '批次 <b>' + c.batch_no + '</b> · Eorg <b>' + Number(c.e_org).toFixed(2)
+                    + '</b> · Echain <b>' + Number(c.e_chain).toFixed(2) + '</b> · δ <b>'
+                    + Number(c.delta_pct).toFixed(2) + '%</b> · ε <b>' + Number(c.epsilon).toFixed(2)
+                    + '</b> · <span class="ok">' + c.conclusion + '</span>';
+            }
+            if (link) {
+                link.href = '/accounting?view=closure'
+                    + (linkBatch ? '&batch=' + encodeURIComponent(linkBatch) : '')
+                    + (linkOrg ? '&org_id=' + encodeURIComponent(linkOrg) : '');
+            }
+        })
+        .catch(function() { if (box) box.textContent = '闭合校验结果暂不可用'; });
+}
 
 // ===== 获取配置 =====
 function getConfig() {
@@ -1418,6 +1538,8 @@ function saveRecord() {
         return;
     }
 
+    var orgId = document.getElementById('orgId');
+    var batchNo = document.getElementById('batchNo');
     var data = {
         chain_type: currentTab,
         start_location: document.getElementById('startLocation').value,
@@ -1441,7 +1563,10 @@ function saveRecord() {
         chain_handling: currentData.rail.chainHandling,
         chain_storage: currentData.rail.chainStorage,
         chain_other: currentData.rail.chainOther,
-        route_data: currentRoute
+        route_data: currentRoute,
+        org_id: orgId ? orgId.value : null,
+        org_name: orgId && orgId.selectedIndex >= 0 ? orgId.options[orgId.selectedIndex].text : '',
+        batch_no: batchNo ? batchNo.value : ''
     };
 
     fetch('/transport_chain/api/calculate', {
@@ -1464,10 +1589,15 @@ function saveRecord() {
 
 // ===== 加载历史记录 =====
 function loadHistory() {
-    fetch('/transport_chain/api/records')
+    var q = [];
+    if (linkOrg) q.push('org_id=' + encodeURIComponent(linkOrg));
+    if (linkBatch) q.push('batch=' + encodeURIComponent(linkBatch));
+    fetch('/transport_chain/api/records' + (q.length ? '?' + q.join('&') : ''))
         .then(function(response) { return response.json(); })
         .then(function(data) {
             historyData = data;
+            var cnt = document.getElementById('linkCount');
+            if (cnt) cnt.textContent = data.length + ' 条记录';
             renderHistory();
         })
         .catch(function() {
@@ -1479,7 +1609,7 @@ function loadHistory() {
 function renderHistory() {
     var tbody = document.getElementById('historyBody');
     if (!historyData || historyData.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#b0b8c4;padding:12px;">暂无历史记录</td></tr>';
         return;
     }
 
@@ -1496,6 +1626,7 @@ function renderHistory() {
         html += '<td>' + (record.distance || 0).toFixed(0) + '</td>';
         html += '<td>' + (record.rail_emission || 0).toFixed(1) + '</td>';
         html += '<td>' + (record.reduction_rate || 0).toFixed(1) + '%</td>';
+        html += '<td class="batch-cell">' + (record.batch_no || '—') + '</td>';
         html += '<td>';
         html += '<button class="btn-icon" onclick="viewRecord(' + record.id + ')" title="查看">👁️</button>';
         html += '<button class="btn-icon delete" onclick="deleteRecord(' + record.id + ')" title="删除">🗑️</button>';
@@ -1699,8 +1830,11 @@ function showToast(msg, type) {
 document.addEventListener('DOMContentLoaded', function() {
     switchTab('客运');
     setTimeout(function() {
-        calculateEmission();
-        loadHistory();
+        loadMeta().then(function() {
+            calculateEmission();
+            loadHistory();
+            loadClosure();
+        });
     }, 300);
 });
 
@@ -1711,6 +1845,9 @@ window.comparePlan = comparePlan;
 window.clearData = clearData;
 window.saveRecord = saveRecord;
 window.loadHistory = loadHistory;
+window.loadMeta = loadMeta;
+window.loadClosure = loadClosure;
+window.onLinkChange = onLinkChange;
 window.deleteRecord = deleteRecord;
 window.viewRecord = viewRecord;
 window.batchDeleteHistory = batchDeleteHistory;

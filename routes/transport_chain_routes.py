@@ -11,7 +11,9 @@ transport_chain_bp = Blueprint('transport_chain', __name__, url_prefix='/transpo
 def index():
     if not session.get('user_id'):
         return redirect(url_for('auth.login_page'))
-    return render_template('transport_chain.html')
+    return render_template('transport_chain.html',
+                           selected_org=request.args.get('org_id', ''),
+                           selected_batch=request.args.get('batch', ''))
 
 
 @transport_chain_bp.route('/api/calculate', methods=['POST'])
@@ -44,6 +46,9 @@ def calculate_emission():
     chain_storage = data.get('chain_storage', 0)
     chain_other = data.get('chain_other', 0)
     route_data = data.get('route_data', [])
+    org_id = data.get('org_id')
+    org_name = data.get('org_name', '')
+    batch_no = data.get('batch_no') or 'B20241217-003'
 
     record_data = {
         'chain_type': chain_type,
@@ -68,7 +73,10 @@ def calculate_emission():
         'chain_handling': chain_handling,
         'chain_storage': chain_storage,
         'chain_other': chain_other,
-        'route_data': route_data
+        'route_data': route_data,
+        'org_id': org_id,
+        'org_name': org_name,
+        'batch_no': batch_no
     }
 
     record_id = TransportChainDAO.create(record_data)
@@ -82,9 +90,21 @@ def calculate_emission():
 
 @transport_chain_bp.route('/api/records', methods=['GET'])
 def get_records():
-    """获取所有记录"""
-    records = TransportChainDAO.get_all()
+    """获取记录，可按填报归属组织 org_id 与核算批次 batch 筛选。"""
+    records = TransportChainDAO.get_all(request.args.get('org_id'), request.args.get('batch'))
     return jsonify(records)
+
+
+@transport_chain_bp.route('/api/meta', methods=['GET'])
+def get_meta():
+    """填报下拉选项：组织机构清单与核算批次清单。"""
+    with get_db() as conn:
+        orgs = [dict(r) for r in conn.execute(
+            'SELECT id, org_name, org_code FROM organizations ORDER BY id').fetchall()]
+        batches = [dict(r) for r in conn.execute(
+            'SELECT batch_no, case_name, period, status FROM accounting_batches ORDER BY id').fetchall()]
+    return jsonify({'orgs': orgs, 'batches': batches,
+                    'default_batch': 'B20241217-003'})
 
 
 @transport_chain_bp.route('/api/records/<int:record_id>', methods=['GET'])

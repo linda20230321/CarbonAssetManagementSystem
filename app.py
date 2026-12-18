@@ -1,6 +1,6 @@
 # app.py
 import os
-from flask import Flask, render_template, session, redirect, url_for
+from flask import Flask, render_template, session, redirect, url_for, request
 from flask_cors import CORS
 from models.database import init_db
 from routes.api_routes import api_bp
@@ -63,7 +63,9 @@ def organization():
 @app.route('/transport_chain')
 @login_required
 def transport_chain():
-    return render_template('transport_chain.html')
+    return render_template('transport_chain.html',
+                           selected_org=request.args.get('org_id', ''),
+                           selected_batch=request.args.get('batch', ''))
 
 @app.route('/product_footprint')
 @login_required

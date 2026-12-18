@@ -69,7 +69,7 @@ def _activities():
     return {a["code"]: a for a in M.CASE_ACTIVITIES}
 
 
-def dispatch():
+def dispatch(batch_no=BATCH_NO):
     A = _activities()
     # 组织口径按排放源聚合，运输链口径按作业环节聚合；产品口径不重复计算
     specs = [
@@ -97,7 +97,7 @@ def dispatch():
         if code == "D01":
             coef = round(A["A01"]["qty"] / qty, 6)  # 共用能耗按占比归集
         details.append({
-            "batch_no": BATCH_NO, "detail_code": code, "scope": scope,
+            "batch_no": batch_no, "detail_code": code, "scope": scope,
             "source_type": src, "activity_ids": aids, "activity_name": name,
             "quantity": round(qty, 2), "unit": unit, "factor_version": ver,
             "factor_value": fv, "allocation_coef": coef, "emission": r2(emission),
@@ -118,8 +118,8 @@ def dispatch():
 # --------------------------------------------------------------------------
 # 闭合校验与差额归因：式(3) 闭合偏差、式(4) 归因清单
 # --------------------------------------------------------------------------
-def closure(details=None):
-    details = details or M.fetch_all("accounting_details", "WHERE batch_no=?", (BATCH_NO,))
+def closure(details=None, batch_no=BATCH_NO):
+    details = details or M.fetch_all("accounting_details", "WHERE batch_no=?", (batch_no,))
     org = [d for d in details if d["scope"] == "组织"]
     chain = [d for d in details if d["scope"] == "运输链"]
     e_org = r2(sum(d["emission"] for d in org))
@@ -143,7 +143,7 @@ def closure(details=None):
         {"item": "ε 残余项", "value": epsilon, "basis": "式(4) 反算，判断是否存在未识别录入错误"},
         {"item": "合计 Echain−Eorg", "value": r2(e_chain - e_org), "basis": "139.61−123.54=16.07 tCO₂e"},
     ]
-    rec = {"batch_no": BATCH_NO, "e_org": e_org, "e_chain": e_chain, "e_out": e_out,
+    rec = {"batch_no": batch_no, "e_org": e_org, "e_chain": e_chain, "e_out": e_out,
            "delta_eef": delta_eef, "delta_ealloc": delta_ealloc, "epsilon": epsilon,
            "delta_pct": delta_pct, "threshold": THRESHOLD, "conclusion": conclusion}
     M.execute_many('''INSERT INTO closure_checks
@@ -187,7 +187,7 @@ def recompute(old_version="F2024-01", new_version="F2025-01"):
 # --------------------------------------------------------------------------
 # 数据粒度对齐：式(5)(6) 两级空间分摊、式(7) 时间分摊、守恒校验、系数留痕
 # --------------------------------------------------------------------------
-def allocate():
+def allocate(batch_no=BATCH_NO):
     Ea = 200250.0  # 供电臂归集至本任务的牵引净耗电 kW·h
     Ta = TRACTION_TURNOVER
     segments = [
@@ -201,7 +201,7 @@ def allocate():
         ratio_s = ts / Ta
         es = Ea * ratio_s
         sum_es += es
-        coefs.append((BATCH_NO, "区段", "供电臂 A", seg, round(ratio_s, 6),
+        coefs.append((batch_no, "区段", "供电臂 A", seg, round(ratio_s, 6),
                       round(es, 2), "式(5) Es=Ea×(Ts/Ta)"))
         space_rows.append({"level": "区段", "parent": "供电臂 A", "child": seg,
                            "ratio": round(ratio_s, 6), "energy": round(es, 2),
@@ -210,7 +210,7 @@ def allocate():
             ratio_t = tt / ts
             et = es * ratio_t
             sum_et += et
-            coefs.append((BATCH_NO, "车次", seg, tr, round(ratio_t, 6),
+            coefs.append((batch_no, "车次", seg, tr, round(ratio_t, 6),
                           round(et, 2), "式(6) Et=Es×(Tt/Ts)"))
             space_rows.append({"level": "车次", "parent": seg, "child": tr,
                                "ratio": round(ratio_t, 6), "energy": round(et, 2),
@@ -230,7 +230,7 @@ def allocate():
         ratio = ed / em
         eday = Em * ratio
         sum_ed += eday
-        coefs.append((BATCH_NO, "日", "月度汇总", day, round(ratio, 6),
+        coefs.append((batch_no, "日", "月度汇总", day, round(ratio, 6),
                       round(eday, 2), "式(7) Ed=Em×(ed/em)"))
         time_rows.append({"level": "日", "parent": "月度汇总", "child": day,
                           "ratio": round(ratio, 6), "energy": round(eday, 2),
@@ -267,7 +267,7 @@ def map_codes():
 # --------------------------------------------------------------------------
 # MRV 七步流程留痕：凭证编号、因子版本、核算输入、操作日志
 # --------------------------------------------------------------------------
-def mrv_trace():
+def mrv_trace(batch_no=BATCH_NO):
     steps = [
         (1, "采集", "V20241217-001~004", "—", "原始层 4 条计量记录", "录入人 admin，质量等级已标注"),
         (2, "校验", "V20241217-005", "—", "守恒校验 3 项通过，编码映射 4/4", "异常 0 条，进入匹配"),
@@ -279,21 +279,49 @@ def mrv_trace():
     ]
     M.execute_many('''INSERT INTO mrv_steps
         (batch_no, step_no, step_name, voucher_no, factor_version, input_summary, log_summary)
-        VALUES (?,?,?,?,?,?,?)''', [(BATCH_NO,) + s for s in steps])
+        VALUES (?,?,?,?,?,?,?)''', [(batch_no,) + s for s in steps])
     return [dict(zip(("step_no", "step_name", "voucher_no", "factor_version",
                       "input_summary", "log_summary"), s)) for s in steps]
 
 
-def run_all():
-    """执行一次完整核算，返回页面所需的全部结果。"""
+def resolve_batch(batch_no=None):
+    """校验批次是否存在，不存在时回退到算例批次，保证页面始终有数据。"""
+    bn = batch_no or BATCH_NO
+    rows = M.fetch_all("accounting_batches", "WHERE batch_no=?", (bn,))
+    return bn if rows else BATCH_NO
+
+
+def linkage(org_id=None, batch_no=None):
+    """按填报归属组织与核算批次，取出与本次核算对应的运输链记录。"""
+    bn = resolve_batch(batch_no)
+    where, args = [], []
+    if org_id not in (None, '', 'all'):
+        where.append("org_id = ?")
+        args.append(org_id)
+    where.append("batch_no = ?")
+    args.append(bn)
+    rows = M.fetch_all("transport_chain_records",
+                       "WHERE " + " AND ".join(where) + " ORDER BY id", tuple(args))
+    return {"batch_no": bn, "org_id": org_id, "count": len(rows),
+            "total_kg": round(sum(r.get("rail_emission") or 0 for r in rows), 1),
+            "records": rows}
+
+
+def run_all(batch_no=None, org_id=None):
+    """执行一次完整核算，返回页面所需的全部结果；可按批次与组织联动筛选。"""
     M.init_accounting()
-    details = dispatch()
-    rec = closure(details)
+    bn = resolve_batch(batch_no)
+    details = dispatch(bn)
+    rec = closure(details, bn)
     rep = recompute()
-    alloc = allocate()
+    alloc = allocate(bn)
     codes = map_codes()
-    steps = mrv_trace()
-    return {"batch": M.fetch_all("accounting_batches", "WHERE batch_no=?", (BATCH_NO,))[0],
+    steps = mrv_trace(bn)
+    return {"batch": M.fetch_all("accounting_batches", "WHERE batch_no=?", (bn,))[0],
+            "batches": M.fetch_all("accounting_batches", "ORDER BY id"),
+            "orgs": M.fetch_all("organizations", "ORDER BY id"),
+            "selected_org": org_id, "batch_no": bn,
+            "chain_records": linkage(org_id, bn)["records"],
             "rules": M.fetch_all("allocation_rules", "ORDER BY id"),
             "versions": M.fetch_all("factor_versions", "ORDER BY id"),
             "matches": factor_match_demo(), "details": details, "closure": rec,

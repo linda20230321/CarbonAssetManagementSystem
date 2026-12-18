@@ -322,9 +322,19 @@ def init_db():
                 chain_storage REAL,
                 chain_other REAL,
                 route_data TEXT,
+                org_id INTEGER,
+                org_name TEXT,
+                batch_no TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
+
+        # 兼容已有数据库：补齐"填报归属组织"与"核算批次"三列
+        cursor.execute("PRAGMA table_info(transport_chain_records)")
+        _chain_cols = {r[1] for r in cursor.fetchall()}
+        for _col, _decl in (("org_id", "INTEGER"), ("org_name", "TEXT"), ("batch_no", "TEXT")):
+            if _col not in _chain_cols:
+                cursor.execute("ALTER TABLE transport_chain_records ADD COLUMN %s %s" % (_col, _decl))
 
         # 产品碳足迹计算结果表：承接前端"计算"按钮的保存/查询/删除
         cursor.execute('''
@@ -364,7 +374,9 @@ def init_db():
         # ============================================================
         _init_beijing_bureau_sample_data(conn)
 
-        # 运输链历史记录：首次启动时给出 3 条与算例口径自洽的示例记录
+        # 运输链历史记录：首次启动时给出 3 条与算例口径自洽的示例记录，
+        # 归属组织为北京局(org_id=5)，核算批次为算例批次 B20241217-003
+        _DEMO_BATCH = 'B20241217-003'
         cursor.execute("SELECT COUNT(*) FROM transport_chain_records")
         if cursor.fetchone()[0] == 0:
             chain_demo = [
@@ -375,11 +387,19 @@ def init_db():
             cursor.executemany('''
                 INSERT INTO transport_chain_records
                 (chain_type, start_location, end_location, distance,
-                 rail_emission, reduction_rate, route_data)
-                VALUES (?, ?, ?, ?, ?, ?, '[]')
-            ''', chain_demo)
+                 rail_emission, reduction_rate, route_data, org_id, org_name, batch_no)
+                VALUES (?, ?, ?, ?, ?, ?, '[]', 5, '中国铁路北京局集团有限公司', ?)
+            ''', [r + (_DEMO_BATCH,) for r in chain_demo])
             conn.commit()
-            print("✅ 运输链历史记录示例数据初始化完成（3 条）")
+            print("✅ 运输链历史记录示例数据初始化完成（3 条，已关联北京局与算例批次）")
+        else:
+            # 老数据补齐归属与批次，保证按组织/批次筛选时不漏记录
+            cursor.execute('''
+                UPDATE transport_chain_records
+                SET org_id = 5, org_name = '中国铁路北京局集团有限公司', batch_no = ?
+                WHERE batch_no IS NULL OR batch_no = '' OR org_id IS NULL
+            ''', (_DEMO_BATCH,))
+            conn.commit()
 
 
 def init_sample_data(conn):
